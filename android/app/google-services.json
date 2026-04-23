@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "153895527812",
+    "project_id": "khulna-emergency",
+    "storage_bucket": "khulna-emergency.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:153895527812:android:04f37321b6f6d545c829d1",
+        "android_client_info": {
+          "package_name": "com.example.khulna_emergency_response"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBud-BwFJgPGM55v9-3OFpFHS_jLYZi0TA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
