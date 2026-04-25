@@ -1,7 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart';
 import '../services/emergency_service.dart';
+import 'incident_map_screen.dart';
+
+// ─── Brand Colors ─────────────────────────────────────────────────────────────
+class _C {
+  static const bg = Color(0xFFFFF0F3);
+  static const surface = Color(0xFFFFFFFF);
+  static const rose50 = Color(0xFFFFF0F3);
+  static const rose100 = Color(0xFFFFD6DE);
+  static const rose400 = Color(0xFFFF6B8A);
+  static const rose500 = Color(0xFFFF4D6D);
+  static const rose600 = Color(0xFFE8294F);
+  static const rose700 = Color(0xFFC9184A);
+  static const divider = Color(0xFFFFE4EA);
+  static const textPrimary = Color(0xFF1A0A0E);
+  static const textSecondary = Color(0xFF7A5562);
+  static const textTertiary = Color(0xFFB08090);
+}
+// ─────────────────────────────────────────────────────────────────────────────
 
 class EmergencyFeedScreen extends StatefulWidget {
   const EmergencyFeedScreen({Key? key}) : super(key: key);
@@ -11,391 +30,673 @@ class EmergencyFeedScreen extends StatefulWidget {
 }
 
 class _EmergencyFeedScreenState extends State<EmergencyFeedScreen> {
-  String _filterType = 'All'; // All, Fire, Accident, Medical, Crime, Other
+  String _filterType = 'All';
   final List<String> _typeFilters = [
     'All',
     'Fire',
     'Accident',
     'Medical',
     'Crime',
-    'Other'
+    'Other',
   ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Emergency Feed'),
-        elevation: 0,
-        actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8.0),
-            child: Center(
-              child: PopupMenuButton<String>(
-                initialValue: _filterType,
-                onSelected: (String newValue) {
-                  setState(() {
-                    _filterType = newValue;
-                  });
-                },
-                itemBuilder: (BuildContext context) {
-                  return _typeFilters
-                      .map<PopupMenuEntry<String>>((String value) {
-                    return PopupMenuItem<String>(
-                      value: value,
-                      child: Text(value),
-                    );
-                  }).toList();
-                },
-                child: Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: Chip(
-                    label: Text(_filterType),
-                    onDeleted: () {
-                      setState(() {
-                        _filterType = 'All';
-                      });
-                    },
-                  ),
-                ),
-              ),
+      backgroundColor: _C.bg,
+      body: CustomScrollView(
+        physics: const BouncingScrollPhysics(),
+        slivers: [
+          // ── Header ──────────────────────────────────────────────────────
+          SliverToBoxAdapter(child: _FeedHeader()),
+
+          // ── Filter chips ────────────────────────────────────────────────
+          SliverToBoxAdapter(
+            child: _FilterBar(
+              filters: _typeFilters,
+              selected: _filterType,
+              onSelected: (f) => setState(() => _filterType = f),
             ),
           ),
+
+          // ── Feed ────────────────────────────────────────────────────────
+          SliverToBoxAdapter(child: _buildFeed()),
         ],
       ),
-      body: _buildEmergencyFeed(),
     );
   }
 
-  Widget _buildEmergencyFeed() {
-    Stream<QuerySnapshot> stream;
-
-    if (_filterType == 'All') {
-      stream = EmergencyService.getEmergenciesFeed();
-    } else {
-      stream = EmergencyService.getEmergenciesByType(_filterType);
-    }
+  Widget _buildFeed() {
+    final stream = _filterType == 'All'
+        ? EmergencyService.getEmergenciesFeed()
+        : EmergencyService.getEmergenciesByType(_filterType);
 
     return StreamBuilder<QuerySnapshot>(
       stream: stream,
       builder: (context, snapshot) {
-        // Loading state
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: CircularProgressIndicator(),
-          );
+          return _LoadingState();
         }
-
-        // Error state
         if (snapshot.hasError) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.error_outline, size: 48, color: Colors.red),
-                const SizedBox(height: 16),
-                Text('Error: ${snapshot.error}'),
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  onPressed: () => setState(() {}),
-                  child: const Text('Retry'),
-                ),
-              ],
-            ),
+          return _ErrorState(
+            error: snapshot.error.toString(),
+            onRetry: () => setState(() {}),
           );
         }
-
-        // No data state
         if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.check_circle_outline,
-                  size: 64,
-                  color: Colors.green.shade300,
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  _filterType == 'All'
-                      ? 'No emergencies reported yet'
-                      : 'No $_filterType emergencies',
-                  style: Theme.of(context).textTheme.bodyLarge,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Stay safe!',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Colors.grey,
-                      ),
-                ),
-              ],
-            ),
-          );
+          return _EmptyState(filterType: _filterType);
         }
 
-        // Emergencies list
         final docs = snapshot.data!.docs;
-
         return RefreshIndicator(
-          onRefresh: () async {
-            setState(() {});
-          },
+          color: _C.rose500,
+          onRefresh: () async => setState(() {}),
           child: ListView.builder(
-            padding: const EdgeInsets.all(8),
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
             itemCount: docs.length,
             itemBuilder: (context, index) {
               final doc = docs[index];
               final data = doc.data() as Map<String, dynamic>;
-
-              return _buildEmergencyCard(context, doc.id, data);
+              return _EmergencyCard(docId: doc.id, data: data);
             },
           ),
         );
       },
     );
   }
+}
 
-  Widget _buildEmergencyCard(
-    BuildContext context,
-    String docId,
-    Map<String, dynamic> data,
-  ) {
-    // Extract data safely
+// ─── Feed Header ──────────────────────────────────────────────────────────────
+class _FeedHeader extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final statusBarHeight = MediaQuery.of(context).padding.top;
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(24, statusBarHeight + 20, 24, 32),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFFFF4D6D), Color(0xFFC9184A)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.only(
+          bottomLeft: Radius.circular(36),
+          bottomRight: Radius.circular(36),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x40FF4D6D),
+            blurRadius: 24,
+            offset: Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              GestureDetector(
+                onTap: () => Navigator.pop(context),
+                child: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.arrow_back_ios_rounded,
+                      color: Colors.white, size: 18),
+                ),
+              ),
+              const Spacer(),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.3), width: 1),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF69FF85),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    const Text('Live',
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.35), width: 1.5),
+                ),
+                child: const Icon(Icons.feed_rounded,
+                    color: Colors.white, size: 26),
+              ),
+              const SizedBox(width: 14),
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Emergency Feed',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.4,
+                    ),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    'Real-time incident reports',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── Filter Bar ───────────────────────────────────────────────────────────────
+class _FilterBar extends StatelessWidget {
+  final List<String> filters;
+  final String selected;
+  final ValueChanged<String> onSelected;
+
+  const _FilterBar({
+    required this.filters,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 56,
+      child: ListView.separated(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        scrollDirection: Axis.horizontal,
+        itemCount: filters.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, i) {
+          final f = filters[i];
+          final isSelected = f == selected;
+          return GestureDetector(
+            onTap: () => onSelected(f),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              decoration: BoxDecoration(
+                color: isSelected ? _C.rose500 : _C.surface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: isSelected ? _C.rose500 : _C.divider,
+                  width: 1.5,
+                ),
+                boxShadow: isSelected
+                    ? [
+                        BoxShadow(
+                          color: _C.rose500.withValues(alpha: 0.3),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
+                        )
+                      ]
+                    : [],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (f != 'All') ...[
+                    Icon(
+                      _typeIcon(f),
+                      size: 14,
+                      color: isSelected ? Colors.white : _C.textTertiary,
+                    ),
+                    const SizedBox(width: 5),
+                  ],
+                  Text(
+                    f,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: isSelected ? Colors.white : _C.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  IconData _typeIcon(String type) {
+    switch (type.toLowerCase()) {
+      case 'fire':
+        return Icons.local_fire_department_rounded;
+      case 'accident':
+        return Icons.directions_car_rounded;
+      case 'medical':
+        return Icons.local_hospital_rounded;
+      case 'crime':
+        return Icons.shield_rounded;
+      default:
+        return Icons.warning_rounded;
+    }
+  }
+}
+
+// ─── Emergency Card ───────────────────────────────────────────────────────────
+class _EmergencyCard extends StatelessWidget {
+  final String docId;
+  final Map<String, dynamic> data;
+
+  const _EmergencyCard({required this.docId, required this.data});
+
+  @override
+  Widget build(BuildContext context) {
     final type = data['type'] ?? 'Unknown';
     final description = data['description'] ?? 'No description';
     final userEmail = data['userEmail'] ?? 'Anonymous';
-    final latitude = data['lat'] ?? 0.0;
-    final longitude = data['lng'] ?? 0.0;
+    final latitude = (data['lat'] ?? 0.0) as num;
+    final longitude = (data['lng'] ?? 0.0) as num;
     final status = data['status'] ?? 'active';
     final imageUrl = data['imageUrl'] as String?;
 
-    // Handle timestamp
     DateTime? timestamp;
     if (data['timestamp'] != null) {
       timestamp = (data['timestamp'] as Timestamp).toDate();
     }
-
     final timeAgo = timestamp != null ? _getTimeAgo(timestamp) : 'Time unknown';
 
-    // Color coding by emergency type
-    final Color typeColor = _getTypeColor(type);
+    final typeColor = _typeColor(type);
+    final typeBg = _typeBgColor(type);
+    final typeIcon = _typeIcon(type);
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      child: Card(
-        elevation: 2,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(
-            color: typeColor.withOpacity(0.3),
-            width: 2,
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: _C.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _C.divider, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: _C.rose400.withValues(alpha: 0.07),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
           ),
-        ),
-        child: Column(
-          children: [
-            // Header with type and time
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: typeColor.withOpacity(0.1),
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(10),
-                  topRight: Radius.circular(10),
-                ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ── Card Header ────────────────────────────────────────────────
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            decoration: BoxDecoration(
+              color: typeBg,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(20),
+                topRight: Radius.circular(20),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        _getTypeIcon(type),
-                        color: typeColor,
-                        size: 28,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: typeColor.withValues(alpha: 0.2),
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
                       ),
-                      const SizedBox(width: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    ],
+                  ),
+                  child: Icon(typeIcon, color: typeColor, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        type,
+                        style: TextStyle(
+                          color: typeColor,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
                         children: [
-                          Text(
-                            type,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(
-                                  color: typeColor,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                          ),
-                          Text(
-                            timeAgo,
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(
-                                  color: Colors.grey.shade600,
-                                ),
-                          ),
+                          Icon(Icons.access_time_rounded,
+                              size: 11, color: _C.textTertiary),
+                          const SizedBox(width: 3),
+                          Text(timeAgo,
+                              style: TextStyle(
+                                  fontSize: 11, color: _C.textTertiary)),
                         ],
                       ),
                     ],
                   ),
-                  // Status badge
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                ),
+                // Status badge
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: status == 'active'
+                        ? const Color(0xFFFFF3E0)
+                        : const Color(0xFFE8F5E9),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: status == 'active'
+                          ? const Color(0xFFFF8F00)
+                          : const Color(0xFF388E3C),
+                      width: 1,
+                    ),
+                  ),
+                  child: Text(
+                    status.toUpperCase(),
+                    style: TextStyle(
+                      color: status == 'active'
+                          ? const Color(0xFFE65100)
+                          : const Color(0xFF2E7D32),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // ── Description ────────────────────────────────────────────────
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Description',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: _C.textTertiary,
+                    letterSpacing: 0.8,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  description,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: _C.textPrimary,
+                    height: 1.45,
+                  ),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+
+          // ── Image ──────────────────────────────────────────────────────
+          if (imageUrl != null && imageUrl.trim().isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.network(
+                  imageUrl,
+                  width: double.infinity,
+                  height: 180,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    height: 60,
                     decoration: BoxDecoration(
-                      color: status == 'active' ? Colors.orange : Colors.green,
+                      color: _C.rose50,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Text(
-                      status.toUpperCase(),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    alignment: Alignment.center,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.broken_image_rounded,
+                            color: _C.textTertiary, size: 18),
+                        const SizedBox(width: 6),
+                        Text('Could not load image',
+                            style: TextStyle(
+                                color: _C.textTertiary, fontSize: 12)),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
+          ],
 
-            // Description
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Description',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: Colors.grey,
-                          fontWeight: FontWeight.bold,
-                        ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    description,
-                    style: Theme.of(context).textTheme.bodyMedium,
-                    maxLines: 3,
+          // ── Meta row ──────────────────────────────────────────────────
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Row(
+              children: [
+                Icon(Icons.location_on_rounded,
+                    size: 14, color: _C.textTertiary),
+                const SizedBox(width: 4),
+                Text(
+                  '${latitude.toStringAsFixed(4)}, ${longitude.toStringAsFixed(4)}',
+                  style: TextStyle(fontSize: 12, color: _C.textTertiary),
+                ),
+                const Spacer(),
+                Icon(Icons.person_rounded, size: 14, color: _C.textTertiary),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    userEmail,
+                    style: TextStyle(fontSize: 12, color: _C.textTertiary),
                     overflow: TextOverflow.ellipsis,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
+          ),
 
-            // Optional image (supports older docs without imageUrl)
-            if (imageUrl != null && imageUrl.trim().isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.network(
-                    imageUrl,
-                    width: double.infinity,
-                    height: 200,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) {
-                      return Container(
-                        width: double.infinity,
-                        height: 80,
-                        color: Colors.grey.shade200,
-                        alignment: Alignment.center,
-                        child: const Text('Could not load image'),
+          // ── Action Buttons ─────────────────────────────────────────────
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _ActionButton(
+                    label: 'View Map',
+                    icon: Icons.map_rounded,
+                    isPrimary: false,
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => IncidentMapScreen(
+                            latitude: latitude.toDouble(),
+                            longitude: longitude.toDouble(),
+                            title: '$type Location',
+                            incidentType: type,
+                            incidentDescription: description,
+                            incidentId: docId,
+                            timestamp: timeAgo,
+                          ),
+                        ),
                       );
                     },
                   ),
                 ),
-              ),
-            if (imageUrl != null && imageUrl.trim().isNotEmpty)
-              const SizedBox(height: 10),
-
-            // Location
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.location_on,
-                    size: 16,
-                    color: Colors.grey.shade600,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _ActionButton(
+                    label: 'Share',
+                    icon: Icons.share_rounded,
+                    isPrimary: true,
+                    onTap: () {
+                      final googleMapsUrl = 'https://www.google.com/maps?q=$latitude,$longitude';
+                      final shareText = 
+                        '🚨 EMERGENCY ALERT 🚨\n\n'
+                        'Type: $type\n'
+                        'Description: $description\n\n'
+                        'Location: $googleMapsUrl\n'
+                        'Incident ID: $docId';
+                      
+                      Share.share(shareText, subject: 'Emergency Alert: $type');
+                    },
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Lat: ${latitude.toStringAsFixed(4)}, Lng: ${longitude.toStringAsFixed(4)}',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: Colors.grey.shade600,
-                        ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
 
-            // Reporter
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.person,
-                    size: 16,
-                    color: Colors.grey.shade600,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'Reported by: $userEmail',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: Colors.grey.shade600,
-                          ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+  Color _typeColor(String type) {
+    switch (type.toLowerCase()) {
+      case 'fire':
+        return const Color(0xFFD32F2F);
+      case 'accident':
+        return const Color(0xFFE65100);
+      case 'medical':
+        return const Color(0xFF1565C0);
+      case 'crime':
+        return const Color(0xFF6A1B9A);
+      default:
+        return _C.textSecondary;
+    }
+  }
 
-            // Action buttons
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () {
-                        // TODO: Implement map view to show location
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Location: $latitude, $longitude',
-                            ),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.map),
-                      label: const Text('View Map'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: () {
-                        // TODO: Implement emergency contact action
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Emergency services contacted'),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.phone),
-                      label: const Text('Contact'),
-                    ),
-                  ),
-                ],
+  Color _typeBgColor(String type) {
+    switch (type.toLowerCase()) {
+      case 'fire':
+        return const Color(0xFFFFF5F5);
+      case 'accident':
+        return const Color(0xFFFFF3E0);
+      case 'medical':
+        return const Color(0xFFE3F2FD);
+      case 'crime':
+        return const Color(0xFFF3E5F5);
+      default:
+        return _C.rose50;
+    }
+  }
+
+  IconData _typeIcon(String type) {
+    switch (type.toLowerCase()) {
+      case 'fire':
+        return Icons.local_fire_department_rounded;
+      case 'accident':
+        return Icons.directions_car_rounded;
+      case 'medical':
+        return Icons.local_hospital_rounded;
+      case 'crime':
+        return Icons.shield_rounded;
+      default:
+        return Icons.warning_rounded;
+    }
+  }
+
+  String _getTimeAgo(DateTime timestamp) {
+    final diff = DateTime.now().difference(timestamp);
+    if (diff.inSeconds < 60) return 'just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    if (diff.inDays < 7) return '${diff.inDays}d ago';
+    return DateFormat('MMM d, yyyy').format(timestamp);
+  }
+}
+
+// ─── Action Button ────────────────────────────────────────────────────────────
+class _ActionButton extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool isPrimary;
+  final VoidCallback onTap;
+
+  const _ActionButton({
+    required this.label,
+    required this.icon,
+    required this.isPrimary,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        decoration: BoxDecoration(
+          color: isPrimary ? _C.rose500 : _C.rose50,
+          borderRadius: BorderRadius.circular(12),
+          border: isPrimary ? null : Border.all(color: _C.divider, width: 1.5),
+          boxShadow: isPrimary
+              ? [
+                  BoxShadow(
+                    color: _C.rose500.withValues(alpha: 0.3),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  )
+                ]
+              : [],
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 16, color: isPrimary ? Colors.white : _C.rose500),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: isPrimary ? Colors.white : _C.rose500,
               ),
             ),
           ],
@@ -403,54 +704,120 @@ class _EmergencyFeedScreenState extends State<EmergencyFeedScreen> {
       ),
     );
   }
+}
 
-  /// Get color based on emergency type
-  Color _getTypeColor(String type) {
-    switch (type.toLowerCase()) {
-      case 'fire':
-        return Colors.red;
-      case 'accident':
-        return Colors.orange;
-      case 'medical':
-        return Colors.blue;
-      case 'crime':
-        return Colors.purple;
-      default:
-        return Colors.grey;
-    }
+// ─── States ───────────────────────────────────────────────────────────────────
+class _LoadingState extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return const SizedBox(
+      height: 300,
+      child: Center(
+        child: CircularProgressIndicator(color: _C.rose500),
+      ),
+    );
   }
+}
 
-  /// Get icon based on emergency type
-  IconData _getTypeIcon(String type) {
-    switch (type.toLowerCase()) {
-      case 'fire':
-        return Icons.fire_extinguisher;
-      case 'accident':
-        return Icons.directions_car;
-      case 'medical':
-        return Icons.local_hospital;
-      case 'crime':
-        return Icons.security;
-      default:
-        return Icons.warning;
-    }
+class _ErrorState extends StatelessWidget {
+  final String error;
+  final VoidCallback onRetry;
+  const _ErrorState({required this.error, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 300,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: _C.rose100,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: const Icon(Icons.wifi_off_rounded,
+                    color: _C.rose500, size: 30),
+              ),
+              const SizedBox(height: 16),
+              const Text('Could not load feed',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                      color: _C.textPrimary)),
+              const SizedBox(height: 6),
+              Text(error,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 12, color: _C.textTertiary)),
+              const SizedBox(height: 20),
+              GestureDetector(
+                onTap: onRetry,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24, vertical: 11),
+                  decoration: BoxDecoration(
+                    color: _C.rose500,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Text('Retry',
+                      style: TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.w600)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
+}
 
-  /// Format time ago
-  String _getTimeAgo(DateTime timestamp) {
-    final now = DateTime.now();
-    final difference = now.difference(timestamp);
+class _EmptyState extends StatelessWidget {
+  final String filterType;
+  const _EmptyState({required this.filterType});
 
-    if (difference.inSeconds < 60) {
-      return 'just now';
-    } else if (difference.inMinutes < 60) {
-      return '${difference.inMinutes} min ago';
-    } else if (difference.inHours < 24) {
-      return '${difference.inHours} hour${difference.inHours > 1 ? 's' : ''} ago';
-    } else if (difference.inDays < 7) {
-      return '${difference.inDays} day${difference.inDays > 1 ? 's' : ''} ago';
-    } else {
-      return DateFormat('MMM d, yyyy').format(timestamp);
-    }
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 320,
+      child: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: _C.rose100,
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: const Icon(Icons.check_circle_rounded,
+                  color: _C.rose500, size: 36),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              filterType == 'All'
+                  ? 'No emergencies reported'
+                  : 'No $filterType emergencies',
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 16,
+                color: _C.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Stay safe — all clear right now',
+              style: TextStyle(fontSize: 13, color: _C.textTertiary),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

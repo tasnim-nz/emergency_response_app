@@ -1,4 +1,4 @@
-﻿// Real-device Testing Guide:
+// Real-device Testing Guide:
 // 1. Ensure Bluetooth and Location are ON on all test phones.
 // 2. Grant all requested permissions (Bluetooth Scan/Connect/Advertise, Location).
 // 3. Two-phone direct test: Start Advertising on Phone B. Start Discovery on Phone A. Connect A to B. Send message.
@@ -29,6 +29,7 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
   void initState() {
     super.initState();
     _nearby.connectedNodes.addListener(_rebuild);
+    _nearby.knownNodes.addListener(_rebuild);
     _nearby.sentMessages.addListener(_rebuild);
     _nearby.receivedMessages.addListener(_rebuild);
     _msgController.addListener(() {
@@ -41,6 +42,7 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
   @override
   void dispose() {
     _nearby.connectedNodes.removeListener(_rebuild);
+    _nearby.knownNodes.removeListener(_rebuild);
     _nearby.sentMessages.removeListener(_rebuild);
     _nearby.receivedMessages.removeListener(_rebuild);
     _msgController.dispose();
@@ -48,12 +50,6 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
   }
 
   void _rebuild() {
-    // If selected endpoint disconnects, revert back to "All" (null)
-    if (_selectedTargetName != null) {
-      final exists = _nearby.connectedNodes.value
-          .any((n) => n.endpointName == _selectedTargetName);
-      if (!exists) _selectedTargetName = null;
-    }
     if (mounted) setState(() {});
   }
 
@@ -77,6 +73,7 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
   @override
   Widget build(BuildContext context) {
     final connectedNodes = _nearby.connectedNodes.value;
+    final knownNodes = _nearby.knownNodes.value;
     final messages = _allMessages;
 
     return Scaffold(
@@ -85,7 +82,7 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
       ),
       body: Column(
         children: [
-          _buildNodeSelector(connectedNodes),
+          _buildNodeSelector(connectedNodes, knownNodes),
           _buildDebugPanel(),
           const Divider(height: 1, thickness: 1),
           Expanded(
@@ -160,6 +157,8 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
                     style: const TextStyle(fontSize: 10)),
                 Text('Connected Nodes: ${_nearby.connectedNodes.value.length}',
                     style: const TextStyle(fontSize: 10)),
+                Text('Known Nodes: ${_nearby.knownNodes.value.length}',
+                    style: const TextStyle(fontSize: 10)),
                 Text('Selected Target: ${_selectedTargetName ?? "Broadcast"}',
                     style: const TextStyle(fontSize: 10)),
               ],
@@ -169,7 +168,25 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
     );
   }
 
-  Widget _buildNodeSelector(List<NodeDevice> nodes) {
+  Widget _buildNodeSelector(List<NodeDevice> connectedNodes, Map<String, String> knownNodes) {
+    final connectedNames = connectedNodes.map((n) => n.endpointName).toSet();
+    final knownItems = knownNodes.entries.map((e) {
+      final name = e.value;
+      final isConnected = connectedNames.contains(name);
+      return DropdownMenuItem<String?>(
+        value: name,
+        child: Text('$name ${isConnected ? '(Connected)' : '(Distant/Offline)'}'),
+      );
+    }).toList();
+
+    knownItems.sort((a, b) {
+      final aStr = (a.child as Text).data!;
+      final bStr = (b.child as Text).data!;
+      if (aStr.contains('(Connected)') && !bStr.contains('(Connected)')) return -1;
+      if (!aStr.contains('(Connected)') && bStr.contains('(Connected)')) return 1;
+      return aStr.compareTo(bStr);
+    });
+
     return Container(
       color: Colors.blueGrey.shade50,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -187,13 +204,9 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
               items: [
                 const DropdownMenuItem(
                   value: null,
-                  child: Text('All Connected Nodes (Broadcast)'),
+                  child: Text('All Known Nodes (Broadcast)'),
                 ),
-                for (final node in nodes)
-                  DropdownMenuItem(
-                    value: node.endpointName,
-                    child: Text('${node.displayName} (${node.endpointId})'),
-                  ),
+                ...knownItems,
               ],
               onChanged: (val) {
                 setState(() => _selectedTargetName = val);
@@ -260,7 +273,15 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
                     msg.targetId != null &&
                     msg.targetId != _nearby.localNodeName.value)
                   const SizedBox(height: 2),
-                Text(msg.message, style: TextStyle(color: fgColor)),
+                Text(msg.data, style: TextStyle(color: fgColor)),
+                if (!isMine && msg.visitedNodes.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4.0),
+                    child: Text(
+                      'Path: ${msg.visitedNodes.map((id) => _nearby.knownNodes.value[id] ?? id).join(' → ')}',
+                      style: const TextStyle(fontSize: 8, color: Colors.blueGrey),
+                    ),
+                  ),
                 const SizedBox(height: 4),
                 if (isMine) _buildStatusChip(msg.status),
                 if (!isMine && msg.status == 'forwarded')

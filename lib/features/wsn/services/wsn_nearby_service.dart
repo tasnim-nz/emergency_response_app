@@ -9,6 +9,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../../../main.dart'; // To access rootScaffoldMessengerKey
 import '../models/node_device.dart';
 import '../models/wsn_message.dart';
+import 'wsn_crypto_service.dart';
 import 'wsn_notification_service.dart';
 
 class WsnNearbyService {
@@ -39,6 +40,9 @@ class WsnNearbyService {
       ValueNotifier<List<NodeDevice>>(const []);
   final ValueNotifier<List<NodeDevice>> connectedNodes =
       ValueNotifier<List<NodeDevice>>(const []);
+
+  final ValueNotifier<Map<String, String>> knownNodes =
+      ValueNotifier<Map<String, String>>({});
 
   final ValueNotifier<List<WsnMessage>> sentMessages =
       ValueNotifier<List<WsnMessage>>(const []);
@@ -73,6 +77,7 @@ class WsnNearbyService {
     }
 
     platformState.value = 'Android';
+    WsnCryptoService.instance.init();
     _initialized = true;
   }
 
@@ -257,12 +262,23 @@ class WsnNearbyService {
   }
 
   Future<void> sendMessage(String text, {String? targetName}) async {
+    final type = targetName == null ? 'BROADCAST' : 'DIRECT';
+
+    // Encrypt DIRECT messages; leave BROADCAST as plain text
+    final String dataPayload;
+    if (type == 'DIRECT') {
+      dataPayload = WsnCryptoService.instance.encryptMessage(text.trim());
+    } else {
+      dataPayload = text.trim();
+    }
+
     final msg = WsnMessage(
       messageId: DateTime.now().millisecondsSinceEpoch.toString(),
       senderId: localNodeId,
       senderName: localNodeName.value,
       targetId: targetName,
-      message: text.trim(),
+      type: type,
+      data: dataPayload,
       visitedNodes: [localNodeId],
       timestamp: DateTime.now(),
       isMine: true,
@@ -270,46 +286,31 @@ class WsnNearbyService {
       status: 'pending',
     );
 
+    // Store plain text locally so sender sees readable text
+    final localMsg = msg.copyWith(data: text.trim());
+
     _processedMessageIds.add(msg.messageId);
 
-    // Save locally as pending
-    sentMessages.value = [msg, ...sentMessages.value];
+    // Save locally as pending (plain text for sender's display)
+    sentMessages.value = [localMsg, ...sentMessages.value];
 
+    // Send encrypted payload over the wire
     final payloadBytes = utf8.encode(jsonEncode(msg.toJson()));
 
     try {
       final connectedIds = _connectedById.keys.toList();
-      String? directEndpointId;
 
-      if (targetName != null) {
-        for (final entry in _connectedById.entries) {
-          if (entry.value.endpointName == targetName) {
-            directEndpointId = entry.key;
-            break;
-          }
-        }
-      }
-
-      if (directEndpointId != null) {
-        _log(
-            '[WSN-RELAY] Sending directly to $targetName at $directEndpointId');
-        await _nearby.sendBytesPayload(
-            directEndpointId, Uint8List.fromList(payloadBytes));
-        _updateMessageStatus(msg.messageId, 'sent');
+      if (connectedIds.isEmpty) {
+        _log('[WSN-RELAY] No connected endpoints to send or relay to');
+        _updateMessageStatus(msg.messageId, 'failed');
       } else {
-        // Multi-hop relay or broadcast
-        if (connectedIds.isEmpty) {
-          _log('[WSN-RELAY] No connected endpoints to send or relay to');
-          _updateMessageStatus(msg.messageId, 'failed');
-        } else {
-          _log(
-              '[WSN-RELAY] Broadcasting/Relaying to ${connectedIds.length} neighbor(s)');
-          for (final id in connectedIds) {
-            await _nearby.sendBytesPayload(
-                id, Uint8List.fromList(payloadBytes));
-          }
-          _updateMessageStatus(msg.messageId, 'sent');
+        _log(
+            '[WSN-RELAY] Broadcasting/Relaying to ${connectedIds.length} neighbor(s)');
+        for (final id in connectedIds) {
+          await _nearby.sendBytesPayload(
+              id, Uint8List.fromList(payloadBytes));
         }
+        _updateMessageStatus(msg.messageId, 'sent');
       }
     } catch (e) {
       _log('Failed to send message: $e');
@@ -329,20 +330,32 @@ class WsnNearbyService {
         '[WSN-RELAY] Message received: ${msg.messageId} from ${msg.senderName} (${msg.senderId}) target: ${msg.targetId}');
     _log('[WSN-RELAY] Visited nodes before: ${msg.visitedNodes}');
 
-    final newVisited = List<String>.from(msg.visitedNodes);
-    if (!newVisited.contains(localNodeId)) {
-      newVisited.add(localNodeId);
+    if (msg.senderId.isNotEmpty && msg.senderName.isNotEmpty) {
+      final currentKnown = Map<String, String>.from(knownNodes.value);
+      if (currentKnown[msg.senderId] != msg.senderName) {
+        currentKnown[msg.senderId] = msg.senderName;
+        knownNodes.value = currentKnown;
+      }
     }
+
+    if (msg.visitedNodes.contains(localNodeId)) {
+      _log('[WSN-RELAY] Loop detected. Dropping message.');
+      return;
+    }
+
+    final newVisited = List<String>.from(msg.visitedNodes);
+    newVisited.add(localNodeId);
     _log('[WSN-RELAY] Visited nodes after: $newVisited');
 
-    bool isForMe = msg.targetId != null && msg.targetId == localNodeName.value;
-    bool isBroadcast = msg.targetId == null;
+    bool isForMe = msg.type == 'DIRECT' && msg.targetId == localNodeName.value;
+    bool isBroadcast = msg.type == 'BROADCAST';
 
     if (isForMe) {
       _log(
-          '[WSN-RELAY] Current node is the target. Displaying locally. No forward.');
+          '[WSN-RELAY] Current node is the target. Decrypting and displaying locally.');
+      final decryptedData = WsnCryptoService.instance.decryptMessage(msg.data);
       _addToReceived(
-          msg.copyWith(status: 'received', visitedNodes: newVisited));
+          msg.copyWith(status: 'received', visitedNodes: newVisited, data: decryptedData));
     } else if (isBroadcast) {
       _log('[WSN-RELAY] Broadcast message. Displaying locally and forwarding.');
       _addToReceived(
@@ -356,8 +369,6 @@ class WsnNearbyService {
       // This is a relay node (message is for someone else)
       _log(
           '[WSN-RELAY] Target is ${msg.targetId}. Current node is not target. Forwarding.');
-      _addToReceived(msg.copyWith(
-          status: 'forwarded', visitedNodes: newVisited, isForwarded: true));
 
       // Show relay notification - this device is acting as middleman
       _showRelayNotificationIfNeeded(msg);
@@ -421,7 +432,7 @@ class WsnNearbyService {
     receivedMessages.value = [msg, ...receivedMessages.value];
     rootScaffoldMessengerKey.currentState?.showSnackBar(
       SnackBar(
-        content: Text('New message from ${msg.senderName}: ${msg.message}'),
+        content: Text('New message from ${msg.senderName}: ${msg.data}'),
         duration: const Duration(seconds: 3),
         behavior: SnackBarBehavior.floating,
       ),
@@ -431,7 +442,7 @@ class WsnNearbyService {
   Future<void> _forwardMessage(WsnMessage msg, String sourceEndpointId) async {
     final connectedIds = _connectedById.keys.toList();
     final eligibleNeighbors =
-        connectedIds.where((id) => id != sourceEndpointId).toList();
+        connectedIds.where((id) => id != sourceEndpointId && !msg.visitedNodes.contains(id)).toList();
 
     _log(
         '[WSN-RELAY] Eligible neighbors for forwarding: $eligibleNeighbors (Skipped source: $sourceEndpointId)');
@@ -614,6 +625,15 @@ class WsnNearbyService {
     bool? isConnected,
     bool? isDiscovered,
   }) {
+    if (endpointName != null) {
+      final currentKnown = Map<String, String>.from(knownNodes.value);
+      final sanitized = _sanitizeName(endpointName);
+      if (currentKnown[endpointId] != sanitized) {
+        currentKnown[endpointId] = sanitized;
+        knownNodes.value = currentKnown;
+      }
+    }
+
     final existing = _discoveredById[endpointId] ?? _connectedById[endpointId];
     final updated = (existing ??
             NodeDevice(
@@ -680,6 +700,7 @@ class WsnNearbyService {
     localNodeName.dispose();
     discoveredNodes.dispose();
     connectedNodes.dispose();
+    knownNodes.dispose();
 
     // Clean up notification tracking
     _forwardingNotificationShown.clear();

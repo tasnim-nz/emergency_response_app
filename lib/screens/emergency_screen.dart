@@ -1,4 +1,4 @@
-﻿// =============================================================================
+// =============================================================================
 // EMERGENCY + WSN – ARCHITECTURE (short viva notes)
 // =============================================================================
 // 1) UI layer: this file ([EmergencyScreen]) – buttons, status box, dialogs only.
@@ -17,6 +17,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../controllers/sos_controller.dart';
 import '../features/wsn/models/wsn_emergency_history_entry.dart';
 import '../features/wsn/models/wsn_device.dart';
 import '../features/wsn/models/wsn_relay_demo_log.dart';
@@ -27,6 +28,7 @@ import '../features/wsn/services/wsn_sos_backup_sms.dart';
 import '../features/wsn/services/wsn_sos_history_store.dart';
 import '../features/wsn/services/wsn_sos_message_service.dart';
 import 'wsn_emergency_history_screen.dart'; // ✅ fixed
+import 'emergency_contacts_screen.dart'; // Added for contacts
 
 /// Main emergency entry: big SOS, BLE discovery, simulated WSN relay, logs, SMS backup.
 class EmergencyScreen extends StatefulWidget {
@@ -47,11 +49,16 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
   bool _useDemoBle = kIsWeb ? true : false; // Auto-enable on web
 
   bool _sending = false;
+  bool _isPressed = false;
 
   // --- Demo status box (updated during / after sendSOS) ---
+  // ignore: unused_field
   int _nodesFound = 0;
+  // ignore: unused_field
   int _relayCount = 0;
+  // ignore: unused_field
   int _ttlLeft = 0;
+  // ignore: unused_field
   String _lastAction = 'Ready – tap SOS when you need help';
 
   @override
@@ -216,6 +223,7 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
               const Expanded(child: Text('SOS cycle complete')),
             ],
           ),
+          titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
           content: Text(
             '${smsOpened ? "SMS app opened as backup.\n\n" : ""}'
             '$outcome\n\n'
@@ -249,28 +257,18 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final scanning = _ble.isDiscoveryScanning.value;
-    final bleHint = _ble.statusMessage.value;
-
     return Scaffold(
-      backgroundColor: const Color(0xFF1B0000),
+      backgroundColor: const Color(0xFFFFF1F2), // Light pink
       appBar: AppBar(
-        backgroundColor: Colors.red.shade900,
-        foregroundColor: Colors.white,
-        title: const Text('Emergency SOS'),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () {
-            Navigator.pop(context);
-          },
-        ),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        foregroundColor: const Color(0xFF1F2937), // Dark gray
+        title: const Text('Emergency SOS', style: TextStyle(fontWeight: FontWeight.bold)),
+        centerTitle: true,
         actions: [
           IconButton(
             tooltip: 'Past SOS history',
             icon: const Icon(Icons.history),
-            // ✅ FIX: removed erroneous `const` — WsnEmergencyHistoryScreen
-            // does not have a const constructor, so using const here caused
-            // the "Not a constant expression" compiler crash.
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
@@ -283,215 +281,242 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Text(
-                'WSN-assisted SOS',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                    ),
-                textAlign: TextAlign.center,
+              // Header
+              const Text(
+                'Emergency SOS',
+                style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF1F2937),
+                ),
               ),
               const SizedBox(height: 8),
-              Text(
-                'Scans BLE neighbors, simulates offline relay, then offers SMS backup.',
-                style: TextStyle(color: Colors.red.shade100, height: 1.35),
+              const Text(
+                'Quickly alert your emergency contacts',
+                style: TextStyle(
+                  fontSize: 16,
+                  color: Color(0xFF4B5563),
+                ),
                 textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 48),
+
+              // SOS Button
+              GestureDetector(
+                onTapDown: (_) {
+                  if (!_sending) setState(() => _isPressed = true);
+                },
+                onTapUp: (_) {
+                  if (!_sending) setState(() => _isPressed = false);
+                },
+                onTapCancel: () {
+                  if (!_sending) setState(() => _isPressed = false);
+                },
+                onTap: _sending
+                    ? null
+                    : () async {
+                        setState(() => _sending = true);
+                        try {
+                          await SosController().triggerSos(context);
+                        } finally {
+                          if (mounted) setState(() => _sending = false);
+                        }
+                      },
+                child: AnimatedScale(
+                  scale: _isPressed ? 0.95 : 1.0,
+                  duration: const Duration(milliseconds: 100),
+                  child: Container(
+                    width: 220,
+                    height: 220,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFFB7185), Color(0xFFE11D48)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFFE11D48).withValues(alpha: 0.4),
+                          blurRadius: 30,
+                          spreadRadius: 10,
+                          offset: const Offset(0, 10),
+                        ),
+                      ],
+                    ),
+                    child: Center(
+                      child: _sending
+                          ? const Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                CircularProgressIndicator(color: Colors.white),
+                                SizedBox(height: 16),
+                                Text(
+                                  'Processing...',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : const Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.warning_rounded, size: 72, color: Colors.white),
+                                SizedBox(height: 12),
+                                Text(
+                                  'SEND SOS',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 1.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 64),
+
+              // Action Cards Row
+              Row(
+                children: [
+                  Expanded(
+                    child: _ActionCard(
+                      icon: Icons.phone,
+                      title: 'Call\nEmergency',
+                      onTap: () {
+                         SosController().makeEmergencyCall();
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: _ActionCard(
+                      icon: Icons.people,
+                      title: 'Emergency\nContacts',
+                      onTap: () {
+                         Navigator.of(context).push(
+                           MaterialPageRoute(
+                             builder: (_) => const EmergencyContactsScreen(),
+                           ),
+                         );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 32),
+
+              // Info Section Card
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.05),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.info_outline, color: Color(0xFFF43F5E)),
+                        SizedBox(width: 12),
+                        Text(
+                          'Important Information',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF1F2937),
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 12),
+                    Text(
+                      '• Your location and message will be shared via SMS.',
+                      style: TextStyle(color: Color(0xFF4B5563), height: 1.5),
+                    ),
+                    SizedBox(height: 8),
+                    Text(
+                      '• Ensure emergency contacts are added before using.',
+                      style: TextStyle(color: Color(0xFF4B5563), height: 1.5),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 20),
-              _statusCard(context),
-              if (bleHint != null && bleHint.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Material(
-                    color: Colors.orange.shade900.withValues(alpha: 0.4),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(
-                        bleHint,
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _nameCtrl,
-                style: const TextStyle(color: Colors.white),
-                decoration: InputDecoration(
-                  labelText: 'Your name (for SOS packet)',
-                  labelStyle: TextStyle(color: Colors.red.shade200),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: Colors.red.shade400),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Colors.white),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              if (!kIsWeb)
-                SwitchListTile(
-                  value: _useDemoBle,
-                  onChanged: _sending
-                      ? null
-                      : (v) {
-                          setState(() => _useDemoBle = v);
-                        },
-                  title: const Text(
-                    'Demo BLE (fake neighbors)',
-                    style: TextStyle(color: Colors.white),
-                  ),
-                  subtitle: Text(
-                    'Use in emulator / class if no real devices.',
-                    style: TextStyle(color: Colors.red.shade200, fontSize: 12),
-                  ),
-                  activeThumbColor: Colors.redAccent,
-                )
-              else
-                SwitchListTile(
-                  value: true,
-                  onChanged: null,
-                  title: const Text(
-                    'Demo BLE (fake neighbors)',
-                    style: TextStyle(color: Colors.white),
-                  ),
-                  subtitle: const Text(
-                    'Always ON on web (BLE unavailable)',
-                    style: TextStyle(color: Colors.yellow, fontSize: 12),
-                  ),
-                  activeThumbColor: Colors.redAccent,
-                ),
-              const SizedBox(height: 24),
-              SizedBox(
-                height: 120,
-                child: ElevatedButton(
-                  onPressed: _sending ? null : sendSOS,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.red.shade700,
-                    foregroundColor: Colors.white,
-                    disabledBackgroundColor: Colors.red.shade900,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    elevation: 8,
-                  ),
-                  child: _sending
-                      ? const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            CircularProgressIndicator(color: Colors.white),
-                            SizedBox(height: 12),
-                            Text('Working…'),
-                          ],
-                        )
-                      : const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.emergency, size: 40),
-                            SizedBox(height: 8),
-                            Text(
-                              'SEND SOS',
-                              style: TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 1.2,
-                              ),
-                            ),
-                          ],
-                        ),
-                ),
-              ),
-              if (scanning)
-                const Padding(
-                  padding: EdgeInsets.only(top: 16),
-                  child: LinearProgressIndicator(
-                    color: Colors.redAccent,
-                    backgroundColor: Colors.black26,
-                  ),
-                ),
-              const SizedBox(height: 24),
-              Text(
-                'Emergency: 999',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.red.shade200,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
             ],
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _statusCard(BuildContext context) {
-    return Card(
-      color: Colors.red.shade50,
-      elevation: 6,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: Colors.red.shade300, width: 2),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Live status',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: Colors.red.shade900,
-                    fontWeight: FontWeight.bold,
-                  ),
-            ),
-            const Divider(height: 20),
-            _statusRow('Nodes found', '$_nodesFound'),
-            _statusRow('Relay count (hops)', '$_relayCount'),
-            _statusRow('TTL left', '$_ttlLeft'),
-            const SizedBox(height: 8),
-            Text(
-              'Last action',
-              style: TextStyle(
-                fontSize: 12,
-                color: Colors.red.shade800,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _lastAction,
-              style: TextStyle(color: Colors.grey.shade900, height: 1.35),
+class _ActionCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+
+  const _ActionCard({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _statusRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(color: Colors.red.shade900, fontSize: 13),
+        child: Column(
+          children: [
+            Icon(icon, size: 36, color: const Color(0xFFF43F5E)),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Color(0xFF1F2937),
+                fontWeight: FontWeight.w600,
+                fontSize: 15,
+                height: 1.3,
+              ),
             ),
-          ),
-          Text(
-            value,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
