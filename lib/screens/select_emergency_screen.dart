@@ -1,32 +1,18 @@
 import 'package:flutter/material.dart';
 import 'dart:io';
+import 'dart:convert';
 
-import 'package:firebase_storage/firebase_storage.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:location/location.dart';
 import '../widgets/app_drawer.dart';
 import '../services/storage_service.dart';
 import '../services/emergency_service.dart';
-import 'incident_history_screen.dart';
 import 'emergency_feed_screen.dart';
 
-// ─── Brand Colors ─────────────────────────────────────────────────────────────
-class _C {
-  static const bg = Color(0xFFFFF0F3);
-  static const surface = Color(0xFFFFFFFF);
-  static const rose50 = Color(0xFFFFF0F3);
-  static const rose100 = Color(0xFFFFD6DE);
-  static const rose200 = Color(0xFFFFADBD);
-  static const rose400 = Color(0xFFFF6B8A);
-  static const rose500 = Color(0xFFFF4D6D);
-  static const rose600 = Color(0xFFE8294F);
-  static const rose700 = Color(0xFFC9184A);
-  static const divider = Color(0xFFFFE4EA);
-  static const textPrimary = Color(0xFF1A0A0E);
-  static const textSecondary = Color(0xFF7A5562);
-  static const textTertiary = Color(0xFFB08090);
-}
-// ─────────────────────────────────────────────────────────────────────────────
+import '../theme/brand_theme.dart';
+
+// ─── Theme Awareness ─────────────────────────────────────────────────────────
 
 class SelectEmergencyScreen extends StatefulWidget {
   const SelectEmergencyScreen({Key? key}) : super(key: key);
@@ -127,6 +113,33 @@ class _SelectEmergencyScreenState extends State<SelectEmergencyScreen> {
     );
   }
 
+  Future<String?> uploadToCloudinary(File imageFile) async {
+    try {
+      final url =
+          Uri.parse('https://api.cloudinary.com/v1_1/dbrlugywi/image/upload');
+      final request = http.MultipartRequest('POST', url)
+        ..fields['upload_preset'] = 'emergency_response'
+        ..files.add(await http.MultipartFile.fromPath('file', imageFile.path));
+
+      final response =
+          await request.send().timeout(const Duration(seconds: 15));
+      final responseData = await response.stream.toBytes();
+      final responseString = String.fromCharCodes(responseData);
+      final jsonMap = jsonDecode(responseString);
+
+      if (response.statusCode == 200 && jsonMap['secure_url'] != null) {
+        return jsonMap['secure_url'];
+      } else {
+        debugPrint(
+            'Cloudinary upload error: ${jsonMap['error']?['message'] ?? 'Unknown error'}');
+        return null;
+      }
+    } catch (e) {
+      debugPrint('Cloudinary upload exception: $e');
+      return null;
+    }
+  }
+
   void _submitEmergency() async {
     if (_descController.text.trim().isEmpty) {
       _showSnack('Please enter a description');
@@ -142,11 +155,11 @@ class _SelectEmergencyScreenState extends State<SelectEmergencyScreen> {
       String? imageUrl;
 
       if (_useFirestore && _selectedImage != null) {
-        final fileName = '${DateTime.now().millisecondsSinceEpoch}.jpg';
-        final storageRef =
-            FirebaseStorage.instance.ref().child('emergency_images/$fileName');
-        await storageRef.putFile(_selectedImage!);
-        imageUrl = await storageRef.getDownloadURL();
+        imageUrl = await uploadToCloudinary(_selectedImage!);
+        if (imageUrl == null && mounted) {
+          _showSnack(
+              'Image upload failed. Incident will be submitted without image.');
+        }
       }
 
       final incident = {
@@ -157,6 +170,7 @@ class _SelectEmergencyScreenState extends State<SelectEmergencyScreen> {
         'userId': 'current_mock_user',
         'lat': latitude,
         'lng': longitude,
+        'imageUrl': imageUrl,
         'imagePath': _selectedImage?.path,
       };
 
@@ -187,10 +201,11 @@ class _SelectEmergencyScreenState extends State<SelectEmergencyScreen> {
   }
 
   void _showSnack(String msg, {bool isSuccess = false}) {
+    final c = BrandTheme(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(msg),
-        backgroundColor: isSuccess ? const Color(0xFF388E3C) : _C.rose600,
+        backgroundColor: isSuccess ? const Color(0xFF388E3C) : c.rose600,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
@@ -199,8 +214,9 @@ class _SelectEmergencyScreenState extends State<SelectEmergencyScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return Scaffold(
-      backgroundColor: _C.bg,
+      backgroundColor: c.bg,
       drawer: const AppDrawer(currentRoute: '/select_emergency'),
       body: CustomScrollView(
         physics: const BouncingScrollPhysics(),
@@ -391,24 +407,25 @@ class _SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return Row(
       children: [
         Container(
           width: 28,
           height: 28,
           decoration: BoxDecoration(
-            color: _C.rose100,
+            color: c.rose100,
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Icon(icon, size: 14, color: _C.rose600),
+          child: Icon(icon, size: 14, color: c.rose600),
         ),
         const SizedBox(width: 8),
         Text(
           label.toUpperCase(),
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w700,
-            color: _C.rose600,
+            color: c.rose600,
             letterSpacing: 1.1,
           ),
         ),
@@ -428,6 +445,7 @@ class _TypeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return Wrap(
       spacing: 10,
       runSpacing: 10,
@@ -440,10 +458,10 @@ class _TypeSelector extends StatelessWidget {
             duration: const Duration(milliseconds: 200),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: isSelected ? color.withValues(alpha: 0.1) : _C.surface,
+              color: isSelected ? color.withValues(alpha: 0.1) : c.surface,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: isSelected ? color : _C.divider,
+                color: isSelected ? color : c.divider,
                 width: isSelected ? 1.5 : 1,
               ),
               boxShadow: isSelected
@@ -460,14 +478,14 @@ class _TypeSelector extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(_typeIcon(t),
-                    size: 18, color: isSelected ? color : _C.textTertiary),
+                    size: 18, color: isSelected ? color : c.textTertiary),
                 const SizedBox(width: 8),
                 Text(
                   t,
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: isSelected ? color : _C.textSecondary,
+                    color: isSelected ? color : c.textSecondary,
                   ),
                 ),
               ],
@@ -489,7 +507,7 @@ class _TypeSelector extends StatelessWidget {
       case 'crime':
         return const Color(0xFF6A1B9A);
       default:
-        return _C.textSecondary;
+        return const Color(0xFF7A5562);
     }
   }
 
@@ -518,14 +536,15 @@ class _DescriptionField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return Container(
       decoration: BoxDecoration(
-        color: _C.surface,
+        color: c.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _C.divider, width: 1),
+        border: Border.all(color: c.divider, width: 1),
         boxShadow: [
           BoxShadow(
-            color: _C.rose400.withValues(alpha: 0.06),
+            color: c.rose400.withValues(alpha: 0.06),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),
@@ -536,12 +555,11 @@ class _DescriptionField extends StatelessWidget {
         enabled: enabled,
         maxLines: 5,
         minLines: 3,
-        style:
-            const TextStyle(fontSize: 14.5, color: _C.textPrimary, height: 1.5),
+        style: TextStyle(fontSize: 14.5, color: c.textPrimary, height: 1.5),
         decoration: InputDecoration(
           hintText:
               'Describe the emergency — location, severity, people affected…',
-          hintStyle: const TextStyle(color: _C.textTertiary, fontSize: 14),
+          hintStyle: TextStyle(color: c.textTertiary, fontSize: 14),
           border: InputBorder.none,
           contentPadding: const EdgeInsets.all(16),
         ),
@@ -564,6 +582,7 @@ class _ImagePickerTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     if (selectedImage != null) {
       return Column(
         children: [
@@ -582,20 +601,20 @@ class _ImagePickerTile extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 11),
               decoration: BoxDecoration(
-                color: _C.rose50,
+                color: c.rose50,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: _C.divider, width: 1.5),
+                border: Border.all(color: c.divider, width: 1.5),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.edit_rounded, size: 16, color: _C.rose500),
+                  Icon(Icons.edit_rounded, size: 16, color: c.rose500),
                   SizedBox(width: 6),
                   Text('Change Image',
                       style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: _C.rose500)),
+                          color: c.rose500)),
                 ],
               ),
             ),
@@ -609,10 +628,10 @@ class _ImagePickerTile extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 20),
         decoration: BoxDecoration(
-          color: _C.surface,
+          color: c.surface,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-              color: _C.divider, width: 1.5, style: BorderStyle.solid),
+              color: c.divider, width: 1.5, style: BorderStyle.solid),
         ),
         child: Column(
           children: [
@@ -620,21 +639,21 @@ class _ImagePickerTile extends StatelessWidget {
               width: 48,
               height: 48,
               decoration: BoxDecoration(
-                color: _C.rose100,
+                color: c.rose100,
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: const Icon(Icons.add_a_photo_rounded,
-                  color: _C.rose500, size: 24),
+              child:
+                  Icon(Icons.add_a_photo_rounded, color: c.rose500, size: 24),
             ),
             const SizedBox(height: 10),
-            const Text('Tap to add a photo',
+            Text('Tap to add a photo',
                 style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
-                    color: _C.textSecondary)),
+                    color: c.textSecondary)),
             const SizedBox(height: 3),
-            const Text('Camera or gallery',
-                style: TextStyle(fontSize: 12, color: _C.textTertiary)),
+            Text('Camera or gallery',
+                style: TextStyle(fontSize: 12, color: c.textTertiary)),
           ],
         ),
       ),
@@ -653,13 +672,14 @@ class _ShareToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: value ? _C.rose500.withValues(alpha: 0.06) : _C.surface,
+        color: value ? c.rose500.withValues(alpha: 0.06) : c.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: value ? _C.rose200 : _C.divider,
+          color: value ? c.rose200 : c.divider,
           width: 1,
         ),
       ),
@@ -669,14 +689,14 @@ class _ShareToggle extends StatelessWidget {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: value ? _C.rose100 : const Color(0xFFF5F5F5),
+              color: value ? c.rose100 : const Color(0xFFF5F5F5),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(Icons.cloud_upload_rounded,
-                size: 20, color: value ? _C.rose500 : _C.textTertiary),
+                size: 20, color: value ? c.rose500 : c.textTertiary),
           ),
           const SizedBox(width: 12),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -685,13 +705,13 @@ class _ShareToggle extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: _C.textPrimary,
+                    color: c.textPrimary,
                   ),
                 ),
                 SizedBox(height: 2),
                 Text(
                   'Other users will see this in real-time',
-                  style: TextStyle(fontSize: 12, color: _C.textTertiary),
+                  style: TextStyle(fontSize: 12, color: c.textTertiary),
                 ),
               ],
             ),
@@ -703,7 +723,7 @@ class _ShareToggle extends StatelessWidget {
               width: 48,
               height: 28,
               decoration: BoxDecoration(
-                color: value ? _C.rose500 : const Color(0xFFE0E0E0),
+                color: value ? c.rose500 : const Color(0xFFE0E0E0),
                 borderRadius: BorderRadius.circular(14),
               ),
               child: AnimatedAlign(
@@ -744,6 +764,7 @@ class _SubmitButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return GestureDetector(
       onTap: isSubmitting ? null : onTap,
       child: AnimatedContainer(
@@ -763,7 +784,7 @@ class _SubmitButton extends StatelessWidget {
               ? []
               : [
                   BoxShadow(
-                    color: _C.rose500.withValues(alpha: 0.4),
+                    color: c.rose500.withValues(alpha: 0.4),
                     blurRadius: 16,
                     offset: const Offset(0, 6),
                   )
@@ -771,11 +792,11 @@ class _SubmitButton extends StatelessWidget {
         ),
         child: Center(
           child: isSubmitting
-              ? const SizedBox(
+              ? SizedBox(
                   width: 22,
                   height: 22,
                   child: CircularProgressIndicator(
-                    color: _C.rose500,
+                    color: c.rose500,
                     strokeWidth: 2.5,
                   ),
                 )
@@ -850,9 +871,10 @@ class _ImageSourceSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return Container(
-      decoration: const BoxDecoration(
-        color: _C.surface,
+      decoration: BoxDecoration(
+        color: c.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
@@ -863,16 +885,16 @@ class _ImageSourceSheet extends StatelessWidget {
             width: 40,
             height: 4,
             decoration: BoxDecoration(
-              color: _C.divider,
+              color: c.divider,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
           const SizedBox(height: 20),
-          const Text('Add Photo',
+          Text('Add Photo',
               style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: _C.textPrimary)),
+                  color: c.textPrimary)),
           const SizedBox(height: 16),
           _SheetTile(
             icon: Icons.photo_camera_rounded,
@@ -915,16 +937,17 @@ class _SheetTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isDestructive ? const Color(0xFFD32F2F) : _C.textPrimary;
+    final c = BrandTheme(context);
+    final color = isDestructive ? const Color(0xFFD32F2F) : c.textPrimary;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
         decoration: BoxDecoration(
-          color: isDestructive ? const Color(0xFFFFF5F5) : _C.rose50,
+          color: isDestructive ? const Color(0xFFFFF5F5) : c.rose50,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-              color: isDestructive ? const Color(0xFFFFCDD2) : _C.divider,
+              color: isDestructive ? const Color(0xFFFFCDD2) : c.divider,
               width: 1),
         ),
         child: Row(

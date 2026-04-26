@@ -4,22 +4,9 @@ import 'signup_screen.dart';
 import '../services/storage_service.dart';
 import 'dashboard_screen.dart';
 
-// ─── Brand Colors ─────────────────────────────────────────────────────────────
-class _C {
-  static const bg = Color(0xFFFFF0F3);
-  static const surface = Color(0xFFFFFFFF);
-  static const rose50 = Color(0xFFFFF0F3);
-  static const rose100 = Color(0xFFFFD6DE);
-  static const rose400 = Color(0xFFFF6B8A);
-  static const rose500 = Color(0xFFFF4D6D);
-  static const rose600 = Color(0xFFE8294F);
-  static const rose700 = Color(0xFFC9184A);
-  static const divider = Color(0xFFFFE4EA);
-  static const textPrimary = Color(0xFF1A0A0E);
-  static const textSecondary = Color(0xFF7A5562);
-  static const textTertiary = Color(0xFFB08090);
-}
-// ─────────────────────────────────────────────────────────────────────────────
+import '../theme/brand_theme.dart';
+
+// ─── Theme Awareness ─────────────────────────────────────────────────────────
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -75,10 +62,11 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _showSnack(String msg) {
+    final c = BrandTheme(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(msg),
-        backgroundColor: _C.rose600,
+        backgroundColor: c.rose600,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
@@ -87,9 +75,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     final statusBarHeight = MediaQuery.of(context).padding.top;
     return Scaffold(
-      backgroundColor: _C.bg,
+      backgroundColor: c.bg,
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
         child: Column(
@@ -98,9 +87,9 @@ class _LoginScreenState extends State<LoginScreen> {
             Container(
               width: double.infinity,
               padding: EdgeInsets.fromLTRB(32, statusBarHeight + 48, 32, 48),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [Color(0xFFFF4D6D), Color(0xFFC9184A)],
+                  colors: c.primaryGradient,
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -187,7 +176,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           _obscurePassword
                               ? Icons.visibility_off_rounded
                               : Icons.visibility_rounded,
-                          color: _C.textTertiary,
+                          color: c.textTertiary,
                           size: 20,
                         ),
                         onPressed: () => setState(
@@ -205,8 +194,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
                     // Submit
                     _isLoading
-                        ? const Center(
-                            child: CircularProgressIndicator(color: _C.rose500))
+                        ? Center(
+                            child: CircularProgressIndicator(color: c.rose500))
                         : _GradientButton(
                             label: 'Sign In',
                             icon: Icons.login_rounded,
@@ -217,14 +206,14 @@ class _LoginScreenState extends State<LoginScreen> {
 
                     // Divider
                     Row(children: [
-                      Expanded(child: Divider(color: _C.divider, thickness: 1)),
+                      Expanded(child: Divider(color: c.divider, thickness: 1)),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: Text('or',
-                            style: TextStyle(
-                                color: _C.textTertiary, fontSize: 13)),
+                            style:
+                                TextStyle(color: c.textTertiary, fontSize: 13)),
                       ),
-                      Expanded(child: Divider(color: _C.divider, thickness: 1)),
+                      Expanded(child: Divider(color: c.divider, thickness: 1)),
                     ]),
 
                     const SizedBox(height: 20),
@@ -238,19 +227,19 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         decoration: BoxDecoration(
-                          color: _C.surface,
+                          color: c.surface,
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: _C.divider, width: 1.5),
+                          border: Border.all(color: c.divider, width: 1.5),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text("Don't have an account? ",
                                 style: TextStyle(
-                                    color: _C.textSecondary, fontSize: 14)),
+                                    color: c.textSecondary, fontSize: 14)),
                             Text('Sign Up',
                                 style: TextStyle(
-                                  color: _C.rose500,
+                                  color: c.rose500,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w700,
                                 )),
@@ -293,36 +282,37 @@ class _InputField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return TextFormField(
       controller: controller,
       obscureText: obscureText,
       keyboardType: keyboardType,
       validator: validator,
-      style: const TextStyle(color: _C.textPrimary, fontSize: 15),
+      style: TextStyle(color: c.textPrimary, fontSize: 15),
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
-        labelStyle: const TextStyle(color: _C.textTertiary, fontSize: 14),
-        hintStyle: const TextStyle(color: _C.textTertiary, fontSize: 14),
-        prefixIcon: Icon(icon, color: _C.rose400, size: 20),
+        labelStyle: TextStyle(color: c.textTertiary, fontSize: 14),
+        hintStyle: TextStyle(color: c.textTertiary, fontSize: 14),
+        prefixIcon: Icon(icon, color: c.rose400, size: 20),
         suffixIcon: suffixIcon,
         filled: true,
-        fillColor: _C.surface,
+        fillColor: c.surface,
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: _C.divider, width: 1.5),
+          borderSide: BorderSide(color: c.divider, width: 1.5),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: _C.rose400, width: 1.8),
+          borderSide: BorderSide(color: c.rose400, width: 1.8),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: _C.rose600, width: 1.5),
+          borderSide: BorderSide(color: c.rose600, width: 1.5),
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: _C.rose600, width: 1.8),
+          borderSide: BorderSide(color: c.rose600, width: 1.8),
         ),
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
@@ -345,13 +335,14 @@ class _GradientButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return GestureDetector(
       onTap: onTap,
       child: Container(
         height: 54,
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFFFF4D6D), Color(0xFFC9184A)],
+          gradient: LinearGradient(
+            colors: c.primaryGradient,
             begin: Alignment.centerLeft,
             end: Alignment.centerRight,
           ),
@@ -371,7 +362,7 @@ class _GradientButton extends StatelessWidget {
             const SizedBox(width: 10),
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 color: Colors.white,
                 fontSize: 16,
                 fontWeight: FontWeight.w700,

@@ -44,19 +44,39 @@ class KhulnaEmergencyResponseApp extends StatelessWidget {
               themeMode: currentMode,
               theme: ThemeData(
                 useMaterial3: true,
+                brightness: Brightness.light,
                 colorScheme: ColorScheme.fromSeed(
-                  seedColor: const Color(0xFFD50000),
+                  seedColor: const Color(0xFFFF4D6D),
                   brightness: Brightness.light,
+                  surface: const Color(0xFFFFF0F3),
+                  onSurface: const Color(0xFF1A0A0E),
+                  surfaceVariant: Colors.white,
                 ),
-                appBarTheme: const AppBarTheme(centerTitle: false),
+                scaffoldBackgroundColor: const Color(0xFFFFF0F3),
+                appBarTheme: const AppBarTheme(
+                  centerTitle: false,
+                  backgroundColor: Colors.transparent,
+                  elevation: 0,
+                ),
+                dividerColor: const Color(0xFFFFE4EA),
               ),
               darkTheme: ThemeData(
                 useMaterial3: true,
+                brightness: Brightness.dark,
                 colorScheme: ColorScheme.fromSeed(
-                  seedColor: const Color(0xFFD50000),
+                  seedColor: const Color(0xFFFF4D6D),
                   brightness: Brightness.dark,
+                  surface: const Color(0xFF1A0A0E),
+                  onSurface: Colors.white,
+                  surfaceVariant: const Color(0xFF2D141A),
                 ),
-                appBarTheme: const AppBarTheme(centerTitle: false),
+                scaffoldBackgroundColor: const Color(0xFF1A0A0E),
+                appBarTheme: const AppBarTheme(
+                  centerTitle: false,
+                  backgroundColor: Colors.transparent,
+                  elevation: 0,
+                ),
+                dividerColor: const Color(0xFF3D1F26),
               ),
               home: const SplashScreen(),
             );

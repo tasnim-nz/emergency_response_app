@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/emergency_contact.dart';
 import '../services/emergency_contact_service.dart';
+import '../theme/brand_theme.dart';
 
 class EmergencyContactsScreen extends StatefulWidget {
   const EmergencyContactsScreen({super.key});
@@ -72,13 +73,14 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return Scaffold(
-      backgroundColor: const Color(0xFFF9FAFB),
+      backgroundColor: c.bg,
       appBar: AppBar(
-        title: const Text('Emergency Contacts', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: Text('Emergency Contacts', style: TextStyle(fontWeight: FontWeight.bold, color: c.textPrimary)),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        foregroundColor: const Color(0xFF1F2937),
+        foregroundColor: c.textPrimary,
         centerTitle: true,
       ),
       body: SafeArea(
@@ -88,6 +90,7 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
             children: [
               // Add Contact Section
               Card(
+                color: c.surface,
                 elevation: 2,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                 child: Padding(
@@ -95,12 +98,12 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text(
+                      Text(
                         'Add New Contact',
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF1F2937),
+                          color: c.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -135,7 +138,7 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
                         icon: const Icon(Icons.add),
                         label: const Text('Add Contact'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFE11D48),
+                          backgroundColor: c.rose600,
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           shape: RoundedRectangleBorder(
@@ -151,14 +154,14 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
               const SizedBox(height: 24),
               
               // Contacts List Section
-              const Align(
+              Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
                   'Saved Contacts',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF1F2937),
+                    color: c.textPrimary,
                   ),
                 ),
               ),
@@ -167,10 +170,10 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
                 child: _isLoading
                     ? const Center(child: CircularProgressIndicator())
                     : _contacts.isEmpty
-                        ? const Center(
+                        ? Center(
                             child: Text(
                               'No emergency contacts saved yet.',
-                              style: TextStyle(color: Color(0xFF6B7280)),
+                              style: TextStyle(color: c.textTertiary),
                             ),
                           )
                         : ListView.builder(
@@ -178,20 +181,21 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
                             itemBuilder: (context, index) {
                               final contact = _contacts[index];
                               return Card(
+                                color: c.surface,
                                 elevation: 1,
                                 margin: const EdgeInsets.only(bottom: 12),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: ListTile(
-                                  leading: const CircleAvatar(
-                                    backgroundColor: Color(0xFFFEE2E2),
-                                    foregroundColor: Color(0xFFE11D48),
-                                    child: Icon(Icons.person),
+                                  leading: CircleAvatar(
+                                    backgroundColor: c.rose100,
+                                    foregroundColor: c.rose600,
+                                    child: const Icon(Icons.person),
                                   ),
                                   title: Text(
                                     contact.name,
-                                    style: const TextStyle(fontWeight: FontWeight.w600),
+                                    style: TextStyle(fontWeight: FontWeight.w600),
                                   ),
                                   subtitle: Text(contact.phone),
                                   trailing: IconButton(

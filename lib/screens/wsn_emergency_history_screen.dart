@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../features/wsn/models/wsn_emergency_history_entry.dart';
 import '../features/wsn/models/wsn_relay_demo_log.dart';
 import '../features/wsn/services/wsn_sos_history_store.dart';
+import '../theme/brand_theme.dart';
 
 /// Lists past SOS runs from [WsnSosHistoryStore] (memory only).
 class WsnEmergencyHistoryScreen extends StatelessWidget {
@@ -10,20 +11,26 @@ class WsnEmergencyHistoryScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     final items = WsnSosHistoryStore.instance.entriesNewestFirst;
 
     return Scaffold(
+      backgroundColor: c.bg,
       appBar: AppBar(
-        backgroundColor: Colors.red.shade800,
-        foregroundColor: Colors.white,
-        title: const Text('SOS & relay history'),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        foregroundColor: c.textPrimary,
+        title: Text('SOS & relay history',
+            style:
+                TextStyle(color: c.textPrimary, fontWeight: FontWeight.bold)),
+        centerTitle: true,
       ),
       body: items.isEmpty
           ? Center(
               child: Text(
                 'No SOS sessions yet.\nOpen Emergency and tap SEND SOS.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.grey.shade600, height: 1.4),
+                style: TextStyle(color: c.textTertiary, height: 1.4),
               ),
             )
           : ListView.builder(
@@ -32,11 +39,12 @@ class WsnEmergencyHistoryScreen extends StatelessWidget {
               itemBuilder: (context, i) {
                 final e = items[i];
                 return Card(
+                  color: c.surface,
                   margin: const EdgeInsets.only(bottom: 10),
                   child: ListTile(
                     title: Text(
                       e.messageId,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'monospace',
                         fontSize: 12,
                       ),
@@ -50,7 +58,7 @@ class WsnEmergencyHistoryScreen extends StatelessWidget {
                     isThreeLine: true,
                     trailing: Icon(
                       e.smsComposerOpened ? Icons.sms : Icons.sms_outlined,
-                      color: Colors.red.shade700,
+                      color: c.rose500,
                     ),
                     onTap: () => _openDetail(context, e),
                   ),
@@ -66,6 +74,7 @@ class WsnEmergencyHistoryScreen extends StatelessWidget {
   }
 
   void _openDetail(BuildContext context, WsnEmergencyHistoryEntry e) {
+    final c = BrandTheme(context);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -85,7 +94,7 @@ class WsnEmergencyHistoryScreen extends StatelessWidget {
               Text(
                 'Session detail',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: Colors.red.shade900,
+                      color: c.textPrimary,
                       fontWeight: FontWeight.bold,
                     ),
               ),
@@ -104,7 +113,7 @@ class WsnEmergencyHistoryScreen extends StatelessWidget {
                 'Outcome',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
-                  color: Colors.red.shade800,
+                  color: c.rose600,
                 ),
               ),
               Text(e.outcomeSummary),
@@ -113,7 +122,7 @@ class WsnEmergencyHistoryScreen extends StatelessWidget {
                 'Relay log (${e.relayLogs.length} lines)',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
-                  color: Colors.red.shade800,
+                  color: c.rose600,
                 ),
               ),
               const SizedBox(height: 8),
@@ -136,8 +145,7 @@ class WsnEmergencyHistoryScreen extends StatelessWidget {
             child: Text(k, style: TextStyle(color: Colors.grey.shade700)),
           ),
           Expanded(
-              child:
-                  Text(v, style: const TextStyle(fontWeight: FontWeight.w500))),
+              child: Text(v, style: TextStyle(fontWeight: FontWeight.w500))),
         ],
       ),
     );
@@ -148,7 +156,7 @@ class WsnEmergencyHistoryScreen extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 6),
       child: Text(
         '[${l.timeLabel}] ${l.message}',
-        style: const TextStyle(fontSize: 12, height: 1.3),
+        style: TextStyle(fontSize: 12, height: 1.3),
       ),
     );
   }

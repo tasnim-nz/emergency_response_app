@@ -17,7 +17,6 @@ class _AppColors {
   static const rose600 = Color(0xFFE8294F);
   static const rose700 = Color(0xFFC9184A);
 
-  static const surface = Color(0xFFFFFBFC);
   static const textPrimary = Color(0xFF1A0A0E);
   static const textSecondary = Color(0xFF7A5562);
   static const divider = Color(0xFFFFE4EA);

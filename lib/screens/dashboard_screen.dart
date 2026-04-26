@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'fire_stations_map_screen.dart';
 import 'first_aid_guide_screen.dart';
@@ -11,6 +11,8 @@ import '../features/wsn/ui/wsn_nodes_screen.dart';
 import '../widgets/app_drawer.dart';
 import '../services/app_settings.dart';
 
+import '../theme/brand_theme.dart';
+
 // ─────────────────────────────────────────────
 // DASHBOARD SCREEN
 // ─────────────────────────────────────────────
@@ -19,11 +21,12 @@ class DashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return ValueListenableBuilder<bool>(
       valueListenable: AppSettings.banglaNotifier,
       builder: (context, isBangla, child) {
         return Scaffold(
-          backgroundColor: const Color(0xFFFFF0F3),
+          backgroundColor: c.bg,
           drawer: const AppDrawer(currentRoute: '/dashboard'),
           body: SafeArea(
             top: false,
@@ -46,7 +49,7 @@ class DashboardScreen extends StatelessWidget {
                         style: GoogleFonts.inter(
                           fontSize: 22,
                           fontWeight: FontWeight.w800,
-                          color: const Color(0xFF1A0A0E),
+                          color: c.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -73,26 +76,27 @@ class _HeaderSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     final double statusBarHeight = MediaQuery.of(context).padding.top;
 
     return Container(
       width: double.infinity,
       padding: EdgeInsets.fromLTRB(24, statusBarHeight + 24, 24, 44),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFFFF4D6D), Color(0xFFC9184A)],
+          colors: c.primaryGradient,
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.only(
+        borderRadius: const BorderRadius.only(
           bottomLeft: Radius.circular(40),
           bottomRight: Radius.circular(40),
         ),
         boxShadow: [
           BoxShadow(
-            color: Color(0x40FF4D6D),
+            color: c.rose500.withValues(alpha: 0.4),
             blurRadius: 24,
-            offset: Offset(0, 12),
+            offset: const Offset(0, 12),
           ),
         ],
       ),

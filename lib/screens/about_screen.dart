@@ -1,31 +1,20 @@
 import 'package:flutter/material.dart';
 import '../widgets/app_drawer.dart';
 
-// ─── Brand Colors (shared across screens) ────────────────────────────────────
-class _C {
-  static const bg = Color(0xFFFFF0F3);
-  static const surface = Color(0xFFFFFFFF);
-  static const rose100 = Color(0xFFFFD6DE);
-  static const rose400 = Color(0xFFFF6B8A);
-  static const rose500 = Color(0xFFFF4D6D);
-  static const rose600 = Color(0xFFE8294F);
-  static const rose700 = Color(0xFFC9184A);
-  static const divider = Color(0xFFFFE4EA);
-  static const textPrimary = Color(0xFF1A0A0E);
-  static const textSecondary = Color(0xFF7A5562);
-  static const textTertiary = Color(0xFFB08090);
-}
-// ─────────────────────────────────────────────────────────────────────────────
+import '../theme/brand_theme.dart';
+
+// ─── Theme Awareness ─────────────────────────────────────────────────────────
 
 class AboutScreen extends StatelessWidget {
   const AboutScreen({Key? key}) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     final statusBarHeight = MediaQuery.of(context).padding.top;
 
     return Scaffold(
-      backgroundColor: _C.bg,
+      backgroundColor: c.bg,
       drawer: const AppDrawer(currentRoute: '/about'),
       body: Column(
         children: [
@@ -33,9 +22,9 @@ class AboutScreen extends StatelessWidget {
           Container(
             width: double.infinity,
             padding: EdgeInsets.fromLTRB(24, statusBarHeight + 16, 24, 28),
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: [Color(0xFFFF4D6D), Color(0xFFC9184A)],
+                colors: c.primaryGradient,
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -167,11 +156,12 @@ class _SectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return Container(
       decoration: BoxDecoration(
-        color: _C.surface,
+        color: c.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _C.divider, width: 1.2),
+        border: Border.all(color: c.divider, width: 1.2),
         boxShadow: const [
           BoxShadow(
             color: Color(0x0DFF4D6D),
@@ -193,7 +183,7 @@ class _SectionCard extends StatelessWidget {
                 color: const Color(0xFFFFE4EA),
                 borderRadius: BorderRadius.circular(13),
               ),
-              child: Icon(icon, color: _C.rose600, size: 22),
+              child: Icon(icon, color: c.rose600, size: 22),
             ),
             const SizedBox(width: 14),
             // Text
@@ -203,8 +193,8 @@ class _SectionCard extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
-                      color: _C.textPrimary,
+                    style: TextStyle(
+                      color: c.textPrimary,
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -0.2,
@@ -213,8 +203,8 @@ class _SectionCard extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(
                     content,
-                    style: const TextStyle(
-                      color: _C.textSecondary,
+                    style: TextStyle(
+                      color: c.textSecondary,
                       fontSize: 13.5,
                       height: 1.55,
                     ),
@@ -242,11 +232,12 @@ class _SafetyTipsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return Container(
       decoration: BoxDecoration(
-        color: _C.surface,
+        color: c.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _C.divider, width: 1.2),
+        border: Border.all(color: c.divider, width: 1.2),
         boxShadow: const [
           BoxShadow(
             color: Color(0x0DFF4D6D),
@@ -270,17 +261,17 @@ class _SafetyTipsCard extends StatelessWidget {
                     color: const Color(0xFFFFE4EA),
                     borderRadius: BorderRadius.circular(13),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.health_and_safety_rounded,
-                    color: _C.rose600,
+                    color: c.rose600,
                     size: 22,
                   ),
                 ),
                 const SizedBox(width: 14),
-                const Text(
+                Text(
                   'Safety Tips',
                   style: TextStyle(
-                    color: _C.textPrimary,
+                    color: c.textPrimary,
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.2,
@@ -289,7 +280,7 @@ class _SafetyTipsCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 14),
-            Divider(color: _C.divider, thickness: 1, height: 1),
+            Divider(color: c.divider, thickness: 1, height: 1),
             const SizedBox(height: 14),
             // Tip rows
             ..._tips.asMap().entries.map((e) {
@@ -310,8 +301,8 @@ class _SafetyTipsCard extends StatelessWidget {
                       child: Center(
                         child: Text(
                           '${e.key + 1}',
-                          style: const TextStyle(
-                            color: _C.rose600,
+                          style: TextStyle(
+                            color: c.rose600,
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                           ),
@@ -322,8 +313,8 @@ class _SafetyTipsCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         e.value,
-                        style: const TextStyle(
-                          color: _C.textSecondary,
+                        style: TextStyle(
+                          color: c.textSecondary,
                           fontSize: 13.5,
                           height: 1.5,
                         ),

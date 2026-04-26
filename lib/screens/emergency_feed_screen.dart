@@ -5,22 +5,10 @@ import 'package:share_plus/share_plus.dart';
 import '../services/emergency_service.dart';
 import 'incident_map_screen.dart';
 
-// ─── Brand Colors ─────────────────────────────────────────────────────────────
-class _C {
-  static const bg = Color(0xFFFFF0F3);
-  static const surface = Color(0xFFFFFFFF);
-  static const rose50 = Color(0xFFFFF0F3);
-  static const rose100 = Color(0xFFFFD6DE);
-  static const rose400 = Color(0xFFFF6B8A);
-  static const rose500 = Color(0xFFFF4D6D);
-  static const rose600 = Color(0xFFE8294F);
-  static const rose700 = Color(0xFFC9184A);
-  static const divider = Color(0xFFFFE4EA);
-  static const textPrimary = Color(0xFF1A0A0E);
-  static const textSecondary = Color(0xFF7A5562);
-  static const textTertiary = Color(0xFFB08090);
-}
-// ─────────────────────────────────────────────────────────────────────────────
+import '../theme/brand_theme.dart';
+import '../widgets/app_drawer.dart';
+
+// ─── Theme Awareness ─────────────────────────────────────────────────────────
 
 class EmergencyFeedScreen extends StatefulWidget {
   const EmergencyFeedScreen({Key? key}) : super(key: key);
@@ -42,17 +30,20 @@ class _EmergencyFeedScreenState extends State<EmergencyFeedScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return Scaffold(
-      backgroundColor: _C.bg,
+      backgroundColor: c.bg,
+      drawer: const AppDrawer(currentRoute: '/emergency_feed'),
       body: CustomScrollView(
         physics: const BouncingScrollPhysics(),
         slivers: [
           // ── Header ──────────────────────────────────────────────────────
-          SliverToBoxAdapter(child: _FeedHeader()),
+          SliverToBoxAdapter(child: _FeedHeader(c: c)),
 
           // ── Filter chips ────────────────────────────────────────────────
           SliverToBoxAdapter(
             child: _FilterBar(
+              c: c,
               filters: _typeFilters,
               selected: _filterType,
               onSelected: (f) => setState(() => _filterType = f),
@@ -67,6 +58,7 @@ class _EmergencyFeedScreenState extends State<EmergencyFeedScreen> {
   }
 
   Widget _buildFeed() {
+    final c = BrandTheme(context);
     final stream = _filterType == 'All'
         ? EmergencyService.getEmergenciesFeed()
         : EmergencyService.getEmergenciesByType(_filterType);
@@ -89,7 +81,7 @@ class _EmergencyFeedScreenState extends State<EmergencyFeedScreen> {
 
         final docs = snapshot.data!.docs;
         return RefreshIndicator(
-          color: _C.rose500,
+          color: c.rose500,
           onRefresh: () async => setState(() {}),
           child: ListView.builder(
             shrinkWrap: true,
@@ -110,27 +102,31 @@ class _EmergencyFeedScreenState extends State<EmergencyFeedScreen> {
 
 // ─── Feed Header ──────────────────────────────────────────────────────────────
 class _FeedHeader extends StatelessWidget {
+  final BrandTheme c;
+  const _FeedHeader({required this.c});
+
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     final statusBarHeight = MediaQuery.of(context).padding.top;
     return Container(
       width: double.infinity,
       padding: EdgeInsets.fromLTRB(24, statusBarHeight + 20, 24, 32),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFFFF4D6D), Color(0xFFC9184A)],
+          colors: c.primaryGradient,
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.only(
+        borderRadius: const BorderRadius.only(
           bottomLeft: Radius.circular(36),
           bottomRight: Radius.circular(36),
         ),
         boxShadow: [
           BoxShadow(
-            color: Color(0x40FF4D6D),
+            color: c.rose500.withValues(alpha: 0.4),
             blurRadius: 24,
-            offset: Offset(0, 10),
+            offset: const Offset(0, 10),
           ),
         ],
       ),
@@ -233,15 +229,18 @@ class _FilterBar extends StatelessWidget {
   final List<String> filters;
   final String selected;
   final ValueChanged<String> onSelected;
+  final BrandTheme c;
 
   const _FilterBar({
     required this.filters,
     required this.selected,
     required this.onSelected,
+    required this.c,
   });
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return SizedBox(
       height: 56,
       child: ListView.separated(
@@ -258,16 +257,16 @@ class _FilterBar extends StatelessWidget {
               duration: const Duration(milliseconds: 200),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               decoration: BoxDecoration(
-                color: isSelected ? _C.rose500 : _C.surface,
+                color: isSelected ? c.rose500 : c.surface,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: isSelected ? _C.rose500 : _C.divider,
+                  color: isSelected ? c.rose500 : c.divider,
                   width: 1.5,
                 ),
                 boxShadow: isSelected
                     ? [
                         BoxShadow(
-                          color: _C.rose500.withValues(alpha: 0.3),
+                          color: c.rose500.withValues(alpha: 0.3),
                           blurRadius: 8,
                           offset: const Offset(0, 3),
                         )
@@ -281,7 +280,7 @@ class _FilterBar extends StatelessWidget {
                     Icon(
                       _typeIcon(f),
                       size: 14,
-                      color: isSelected ? Colors.white : _C.textTertiary,
+                      color: isSelected ? Colors.white : c.textTertiary,
                     ),
                     const SizedBox(width: 5),
                   ],
@@ -290,7 +289,7 @@ class _FilterBar extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: isSelected ? Colors.white : _C.textSecondary,
+                      color: isSelected ? Colors.white : c.textSecondary,
                     ),
                   ),
                 ],
@@ -327,6 +326,7 @@ class _EmergencyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     final type = data['type'] ?? 'Unknown';
     final description = data['description'] ?? 'No description';
     final userEmail = data['userEmail'] ?? 'Anonymous';
@@ -348,12 +348,12 @@ class _EmergencyCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
-        color: _C.surface,
+        color: c.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _C.divider, width: 1),
+        border: Border.all(color: c.divider, width: 1),
         boxShadow: [
           BoxShadow(
-            color: _C.rose400.withValues(alpha: 0.07),
+            color: c.rose400.withValues(alpha: 0.07),
             blurRadius: 14,
             offset: const Offset(0, 5),
           ),
@@ -408,11 +408,11 @@ class _EmergencyCard extends StatelessWidget {
                       Row(
                         children: [
                           Icon(Icons.access_time_rounded,
-                              size: 11, color: _C.textTertiary),
+                              size: 11, color: c.textTertiary),
                           const SizedBox(width: 3),
                           Text(timeAgo,
                               style: TextStyle(
-                                  fontSize: 11, color: _C.textTertiary)),
+                                  fontSize: 11, color: c.textTertiary)),
                         ],
                       ),
                     ],
@@ -461,20 +461,46 @@ class _EmergencyCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    color: _C.textTertiary,
+                    color: c.textTertiary,
                     letterSpacing: 0.8,
                   ),
                 ),
                 const SizedBox(height: 5),
                 Text(
                   description,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
-                    color: _C.textPrimary,
+                    color: c.textPrimary,
                     height: 1.45,
                   ),
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+
+          // ── Meta row ──────────────────────────────────────────────────
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Row(
+              children: [
+                Icon(Icons.location_on_rounded,
+                    size: 14, color: c.textTertiary),
+                const SizedBox(width: 4),
+                Text(
+                  '${latitude.toStringAsFixed(4)}, ${longitude.toStringAsFixed(4)}',
+                  style: TextStyle(fontSize: 12, color: c.textTertiary),
+                ),
+                const Spacer(),
+                Icon(Icons.person_rounded, size: 14, color: c.textTertiary),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    userEmail,
+                    style: TextStyle(fontSize: 12, color: c.textTertiary),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ],
             ),
@@ -492,10 +518,25 @@ class _EmergencyCard extends StatelessWidget {
                   width: double.infinity,
                   height: 180,
                   fit: BoxFit.cover,
+                  loadingBuilder: (context, child, loadingProgress) {
+                    if (loadingProgress == null) return child;
+                    return Container(
+                      height: 180,
+                      decoration: BoxDecoration(
+                        color: c.rose50,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      alignment: Alignment.center,
+                      child: CircularProgressIndicator(
+                        color: c.rose500,
+                        strokeWidth: 2,
+                      ),
+                    );
+                  },
                   errorBuilder: (_, __, ___) => Container(
                     height: 60,
                     decoration: BoxDecoration(
-                      color: _C.rose50,
+                      color: c.rose50,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     alignment: Alignment.center,
@@ -503,11 +544,11 @@ class _EmergencyCard extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(Icons.broken_image_rounded,
-                            color: _C.textTertiary, size: 18),
+                            color: c.textTertiary, size: 18),
                         const SizedBox(width: 6),
                         Text('Could not load image',
-                            style: TextStyle(
-                                color: _C.textTertiary, fontSize: 12)),
+                            style:
+                                TextStyle(color: c.textTertiary, fontSize: 12)),
                       ],
                     ),
                   ),
@@ -515,32 +556,6 @@ class _EmergencyCard extends StatelessWidget {
               ),
             ),
           ],
-
-          // ── Meta row ──────────────────────────────────────────────────
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Row(
-              children: [
-                Icon(Icons.location_on_rounded,
-                    size: 14, color: _C.textTertiary),
-                const SizedBox(width: 4),
-                Text(
-                  '${latitude.toStringAsFixed(4)}, ${longitude.toStringAsFixed(4)}',
-                  style: TextStyle(fontSize: 12, color: _C.textTertiary),
-                ),
-                const Spacer(),
-                Icon(Icons.person_rounded, size: 14, color: _C.textTertiary),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    userEmail,
-                    style: TextStyle(fontSize: 12, color: _C.textTertiary),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
 
           // ── Action Buttons ─────────────────────────────────────────────
           Padding(
@@ -577,14 +592,14 @@ class _EmergencyCard extends StatelessWidget {
                     icon: Icons.share_rounded,
                     isPrimary: true,
                     onTap: () {
-                      final googleMapsUrl = 'https://www.google.com/maps?q=$latitude,$longitude';
-                      final shareText = 
-                        '🚨 EMERGENCY ALERT 🚨\n\n'
-                        'Type: $type\n'
-                        'Description: $description\n\n'
-                        'Location: $googleMapsUrl\n'
-                        'Incident ID: $docId';
-                      
+                      final googleMapsUrl =
+                          'https://www.google.com/maps?q=$latitude,$longitude';
+                      final shareText = '🚨 EMERGENCY ALERT 🚨\n\n'
+                          'Type: $type\n'
+                          'Description: $description\n\n'
+                          'Location: $googleMapsUrl\n'
+                          'Incident ID: $docId';
+
                       Share.share(shareText, subject: 'Emergency Alert: $type');
                     },
                   ),
@@ -608,7 +623,7 @@ class _EmergencyCard extends StatelessWidget {
       case 'crime':
         return const Color(0xFF6A1B9A);
       default:
-        return _C.textSecondary;
+        return const Color(0xFF7A5562);
     }
   }
 
@@ -623,7 +638,7 @@ class _EmergencyCard extends StatelessWidget {
       case 'crime':
         return const Color(0xFFF3E5F5);
       default:
-        return _C.rose50;
+        return const Color(0xFFFFF0F3);
     }
   }
 
@@ -668,18 +683,19 @@ class _ActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 11),
         decoration: BoxDecoration(
-          color: isPrimary ? _C.rose500 : _C.rose50,
+          color: isPrimary ? c.rose500 : c.rose50,
           borderRadius: BorderRadius.circular(12),
-          border: isPrimary ? null : Border.all(color: _C.divider, width: 1.5),
+          border: isPrimary ? null : Border.all(color: c.divider, width: 1.5),
           boxShadow: isPrimary
               ? [
                   BoxShadow(
-                    color: _C.rose500.withValues(alpha: 0.3),
+                    color: c.rose500.withValues(alpha: 0.3),
                     blurRadius: 8,
                     offset: const Offset(0, 3),
                   )
@@ -689,14 +705,14 @@ class _ActionButton extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 16, color: isPrimary ? Colors.white : _C.rose500),
+            Icon(icon, size: 16, color: isPrimary ? Colors.white : c.rose500),
             const SizedBox(width: 6),
             Text(
               label,
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: isPrimary ? Colors.white : _C.rose500,
+                color: isPrimary ? Colors.white : c.rose500,
               ),
             ),
           ],
@@ -710,10 +726,11 @@ class _ActionButton extends StatelessWidget {
 class _LoadingState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return const SizedBox(
+    final c = BrandTheme(context);
+    return SizedBox(
       height: 300,
       child: Center(
-        child: CircularProgressIndicator(color: _C.rose500),
+        child: CircularProgressIndicator(color: c.rose500),
       ),
     );
   }
@@ -726,6 +743,7 @@ class _ErrorState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return SizedBox(
       height: 300,
       child: Center(
@@ -738,22 +756,21 @@ class _ErrorState extends StatelessWidget {
                 width: 64,
                 height: 64,
                 decoration: BoxDecoration(
-                  color: _C.rose100,
+                  color: c.rose100,
                   borderRadius: BorderRadius.circular(18),
                 ),
-                child: const Icon(Icons.wifi_off_rounded,
-                    color: _C.rose500, size: 30),
+                child: Icon(Icons.wifi_off_rounded, color: c.rose500, size: 30),
               ),
               const SizedBox(height: 16),
-              const Text('Could not load feed',
+              Text('Could not load feed',
                   style: TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 16,
-                      color: _C.textPrimary)),
+                      color: c.textPrimary)),
               const SizedBox(height: 6),
               Text(error,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 12, color: _C.textTertiary)),
+                  style: TextStyle(fontSize: 12, color: c.textTertiary)),
               const SizedBox(height: 20),
               GestureDetector(
                 onTap: onRetry,
@@ -761,7 +778,7 @@ class _ErrorState extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 24, vertical: 11),
                   decoration: BoxDecoration(
-                    color: _C.rose500,
+                    color: c.rose500,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Text('Retry',
@@ -783,6 +800,7 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return SizedBox(
       height: 320,
       child: Center(
@@ -793,27 +811,27 @@ class _EmptyState extends StatelessWidget {
               width: 72,
               height: 72,
               decoration: BoxDecoration(
-                color: _C.rose100,
+                color: c.rose100,
                 borderRadius: BorderRadius.circular(22),
               ),
-              child: const Icon(Icons.check_circle_rounded,
-                  color: _C.rose500, size: 36),
+              child:
+                  Icon(Icons.check_circle_rounded, color: c.rose500, size: 36),
             ),
             const SizedBox(height: 18),
             Text(
               filterType == 'All'
                   ? 'No emergencies reported'
                   : 'No $filterType emergencies',
-              style: const TextStyle(
+              style: TextStyle(
                 fontWeight: FontWeight.w700,
                 fontSize: 16,
-                color: _C.textPrimary,
+                color: c.textPrimary,
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Stay safe — all clear right now',
-              style: TextStyle(fontSize: 13, color: _C.textTertiary),
+              style: TextStyle(fontSize: 13, color: c.textTertiary),
             ),
           ],
         ),

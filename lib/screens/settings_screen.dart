@@ -2,23 +2,7 @@ import 'package:flutter/material.dart';
 import '../widgets/app_drawer.dart';
 import '../services/app_settings.dart';
 
-// ─── Brand Colors ─────────────────────────────────────────────────────────────
-class _C {
-  static const bg = Color(0xFFFFF0F3);
-  static const surface = Color(0xFFFFFFFF);
-  static const rose50 = Color(0xFFFFF0F3);
-  static const rose100 = Color(0xFFFFD6DE);
-  static const rose200 = Color(0xFFFFADBD);
-  static const rose400 = Color(0xFFFF6B8A);
-  static const rose500 = Color(0xFFFF4D6D);
-  static const rose600 = Color(0xFFE8294F);
-  static const rose700 = Color(0xFFC9184A);
-  static const divider = Color(0xFFFFE4EA);
-  static const textPrimary = Color(0xFF1A0A0E);
-  static const textSecondary = Color(0xFF7A5562);
-  static const textTertiary = Color(0xFFB08090);
-}
-// ─────────────────────────────────────────────────────────────────────────────
+import '../theme/brand_theme.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({Key? key}) : super(key: key);
@@ -30,6 +14,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: AppSettings.themeNotifier,
       builder: (context, themeMode, _) {
@@ -37,7 +22,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           valueListenable: AppSettings.banglaNotifier,
           builder: (context, isBangla, _) {
             return Scaffold(
-              backgroundColor: _C.bg,
+              backgroundColor: c.bg,
               drawer: const AppDrawer(currentRoute: '/settings'),
               body: CustomScrollView(
                 physics: const BouncingScrollPhysics(),
@@ -54,6 +39,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       delegate: SliverChildListDelegate([
                         // ── Appearance Section ────────────────────────────
                         _SectionLabel(
+                          c: c,
                           label: AppSettings.translate(
                               eng: 'Appearance', bn: 'চেহারা'),
                           icon: Icons.palette_rounded,
@@ -62,8 +48,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                         // Theme mode radio group
                         _SettingsCard(
+                          c: c,
                           children: [
                             _RadioTile<ThemeMode>(
+                              c: c,
                               title: AppSettings.translate(
                                   eng: 'System Default', bn: 'সিস্টেম ডিফল্ট'),
                               subtitle: AppSettings.translate(
@@ -78,8 +66,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 }
                               },
                             ),
-                            _Divider(),
+                            _Divider(c: c),
                             _RadioTile<ThemeMode>(
+                              c: c,
                               title: AppSettings.translate(
                                   eng: 'Light Mode', bn: 'লাইট মোড'),
                               subtitle: AppSettings.translate(
@@ -94,8 +83,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 }
                               },
                             ),
-                            _Divider(),
+                            _Divider(c: c),
                             _RadioTile<ThemeMode>(
+                              c: c,
                               title: AppSettings.translate(
                                   eng: 'Dark Mode', bn: 'ডার্ক মোড'),
                               subtitle: AppSettings.translate(
@@ -119,7 +109,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           child: Row(
                             children: [
                               Icon(Icons.info_outline_rounded,
-                                  size: 13, color: _C.textTertiary),
+                                  size: 13, color: c.textTertiary),
                               const SizedBox(width: 5),
                               Text(
                                 '${AppSettings.translate(eng: 'Active theme', bn: 'সক্রিয় থিম')}: ${switch (themeMode) {
@@ -131,7 +121,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       eng: 'Light', bn: 'লাইট'),
                                 }}',
                                 style: TextStyle(
-                                    fontSize: 12, color: _C.textTertiary),
+                                    fontSize: 12, color: c.textTertiary),
                               ),
                             ],
                           ),
@@ -141,6 +131,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                         // ── Language Section ──────────────────────────────
                         _SectionLabel(
+                          c: c,
                           label: AppSettings.translate(
                               eng: 'Language', bn: 'ভাষা'),
                           icon: Icons.language_rounded,
@@ -148,8 +139,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         const SizedBox(height: 10),
 
                         _SettingsCard(
+                          c: c,
                           children: [
                             _SwitchTile(
+                              c: c,
                               title: AppSettings.translate(
                                   eng: 'বাংলা (Bangla)', bn: 'বাংলা'),
                               subtitle: AppSettings.translate(
@@ -168,6 +161,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                         // ── About Section ─────────────────────────────────
                         _SectionLabel(
+                          c: c,
                           label: AppSettings.translate(
                               eng: 'About', bn: 'সম্পর্কে'),
                           icon: Icons.info_rounded,
@@ -175,15 +169,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         const SizedBox(height: 10),
 
                         _SettingsCard(
+                          c: c,
                           children: [
                             _InfoTile(
+                              c: c,
                               title: AppSettings.translate(
                                   eng: 'App Version', bn: 'অ্যাপ সংস্করণ'),
                               value: '1.0.0',
                               icon: Icons.rocket_launch_rounded,
                             ),
-                            _Divider(),
+                            _Divider(c: c),
                             _InfoTile(
+                              c: c,
                               title: AppSettings.translate(
                                   eng: 'Region', bn: 'অঞ্চল'),
                               value: AppSettings.translate(
@@ -191,13 +188,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   bn: 'খুলনা, বাংলাদেশ'),
                               icon: Icons.location_on_rounded,
                             ),
-                            _Divider(),
+                            _Divider(c: c),
                             _InfoTile(
+                              c: c,
                               title: AppSettings.translate(
                                   eng: 'Emergency Number', bn: 'জরুরী নম্বর'),
                               value: '999',
                               icon: Icons.phone_rounded,
-                              valueColor: _C.rose600,
+                              valueColor: c.rose600,
                             ),
                           ],
                         ),
@@ -221,25 +219,26 @@ class _SettingsHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     final statusBarHeight = MediaQuery.of(context).padding.top;
     return Container(
       width: double.infinity,
       padding: EdgeInsets.fromLTRB(24, statusBarHeight + 16, 24, 32),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFFFF4D6D), Color(0xFFC9184A)],
+          colors: c.primaryGradient,
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.only(
+        borderRadius: const BorderRadius.only(
           bottomLeft: Radius.circular(36),
           bottomRight: Radius.circular(36),
         ),
         boxShadow: [
           BoxShadow(
-            color: Color(0x40FF4D6D),
+            color: c.rose500.withValues(alpha: 0.4),
             blurRadius: 24,
-            offset: Offset(0, 10),
+            offset: const Offset(0, 10),
           ),
         ],
       ),
@@ -328,7 +327,8 @@ class _SettingsHeader extends StatelessWidget {
 class _SectionLabel extends StatelessWidget {
   final String label;
   final IconData icon;
-  const _SectionLabel({required this.label, required this.icon});
+  final BrandTheme c;
+  const _SectionLabel({required this.label, required this.icon, required this.c});
 
   @override
   Widget build(BuildContext context) {
@@ -338,10 +338,10 @@ class _SectionLabel extends StatelessWidget {
           width: 28,
           height: 28,
           decoration: BoxDecoration(
-            color: _C.rose100,
+            color: c.rose100,
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Icon(icon, size: 15, color: _C.rose600),
+          child: Icon(icon, size: 15, color: c.rose600),
         ),
         const SizedBox(width: 8),
         Text(
@@ -349,7 +349,7 @@ class _SectionLabel extends StatelessWidget {
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w700,
-            color: _C.rose600,
+            color: c.rose600,
             letterSpacing: 1.1,
           ),
         ),
@@ -361,18 +361,19 @@ class _SectionLabel extends StatelessWidget {
 // ─── Settings Card ────────────────────────────────────────────────────────────
 class _SettingsCard extends StatelessWidget {
   final List<Widget> children;
-  const _SettingsCard({required this.children});
+  final BrandTheme c;
+  const _SettingsCard({required this.children, required this.c});
 
   @override
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: _C.surface,
+        color: c.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _C.divider, width: 1),
+        border: Border.all(color: c.divider, width: 1),
         boxShadow: [
           BoxShadow(
-            color: _C.rose400.withValues(alpha: 0.06),
+            color: c.rose400.withValues(alpha: 0.06),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -387,11 +388,13 @@ class _SettingsCard extends StatelessWidget {
 
 // ─── Divider ──────────────────────────────────────────────────────────────────
 class _Divider extends StatelessWidget {
+  final BrandTheme c;
+  const _Divider({required this.c});
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Divider(height: 1, thickness: 1, color: _C.divider),
+      child: Divider(height: 1, thickness: 1, color: c.divider),
     );
   }
 }
@@ -404,6 +407,7 @@ class _RadioTile<T> extends StatelessWidget {
   final T value;
   final T groupValue;
   final ValueChanged<T?> onChanged;
+  final BrandTheme c;
 
   const _RadioTile({
     required this.title,
@@ -412,6 +416,7 @@ class _RadioTile<T> extends StatelessWidget {
     required this.value,
     required this.groupValue,
     required this.onChanged,
+    required this.c,
   });
 
   @override
@@ -429,11 +434,11 @@ class _RadioTile<T> extends StatelessWidget {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: selected ? _C.rose100 : const Color(0xFFF5F5F5),
+                color: selected ? c.rose100 : c.bg,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(icon,
-                  size: 20, color: selected ? _C.rose500 : _C.textTertiary),
+                  size: 20, color: selected ? c.rose500 : c.textTertiary),
             ),
             const SizedBox(width: 14),
             // Text
@@ -446,14 +451,14 @@ class _RadioTile<T> extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w600,
-                      color: selected ? _C.textPrimary : _C.textSecondary,
+                      color: selected ? c.textPrimary : c.textSecondary,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
                     style: TextStyle(
-                        fontSize: 12, color: _C.textTertiary, height: 1.3),
+                        fontSize: 12, color: c.textTertiary, height: 1.3),
                   ),
                 ],
               ),
@@ -466,10 +471,10 @@ class _RadioTile<T> extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: selected ? _C.rose500 : _C.rose200,
+                  color: selected ? c.rose500 : c.rose200,
                   width: selected ? 6 : 2,
                 ),
-                color: selected ? _C.rose500 : Colors.transparent,
+                color: selected ? c.rose500 : Colors.transparent,
               ),
               child: selected
                   ? Center(
@@ -498,6 +503,7 @@ class _SwitchTile extends StatelessWidget {
   final IconData icon;
   final bool value;
   final ValueChanged<bool> onChanged;
+  final BrandTheme c;
 
   const _SwitchTile({
     required this.title,
@@ -505,6 +511,7 @@ class _SwitchTile extends StatelessWidget {
     required this.icon,
     required this.value,
     required this.onChanged,
+    required this.c,
   });
 
   @override
@@ -517,11 +524,11 @@ class _SwitchTile extends StatelessWidget {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: value ? _C.rose100 : const Color(0xFFF5F5F5),
+              color: value ? c.rose100 : c.bg,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(icon,
-                size: 20, color: value ? _C.rose500 : _C.textTertiary),
+                size: 20, color: value ? c.rose500 : c.textTertiary),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -533,14 +540,14 @@ class _SwitchTile extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w600,
-                    color: value ? _C.textPrimary : _C.textSecondary,
+                    color: value ? c.textPrimary : c.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
                   style: TextStyle(
-                      fontSize: 12, color: _C.textTertiary, height: 1.3),
+                      fontSize: 12, color: c.textTertiary, height: 1.3),
                 ),
               ],
             ),
@@ -555,7 +562,7 @@ class _SwitchTile extends StatelessWidget {
               height: 28,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
-                color: value ? _C.rose500 : const Color(0xFFE0E0E0),
+                color: value ? c.rose500 : const Color(0xFFE0E0E0),
               ),
               child: AnimatedAlign(
                 duration: const Duration(milliseconds: 220),
@@ -594,12 +601,14 @@ class _InfoTile extends StatelessWidget {
   final String value;
   final IconData icon;
   final Color? valueColor;
+  final BrandTheme c;
 
   const _InfoTile({
     required this.title,
     required this.value,
     required this.icon,
     this.valueColor,
+    required this.c,
   });
 
   @override
@@ -612,19 +621,19 @@ class _InfoTile extends StatelessWidget {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: _C.rose50,
+              color: c.rose50,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(icon, size: 20, color: _C.rose400),
+            child: Icon(icon, size: 20, color: c.rose400),
           ),
           const SizedBox(width: 14),
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14.5,
                 fontWeight: FontWeight.w500,
-                color: _C.textSecondary,
+                color: c.textSecondary,
               ),
             ),
           ),
@@ -633,7 +642,7 @@ class _InfoTile extends StatelessWidget {
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w700,
-              color: valueColor ?? _C.textPrimary,
+              color: valueColor ?? c.textPrimary,
             ),
           ),
         ],

@@ -3,22 +3,9 @@ import '../widgets/app_drawer.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../services/storage_service.dart';
 
-// ─── Brand Colors (shared with LoginScreen) ───────────────────────────────────
-class _C {
-  static const bg = Color(0xFFFFF0F3);
-  static const surface = Color(0xFFFFFFFF);
-  static const rose50 = Color(0xFFFFF0F3);
-  static const rose100 = Color(0xFFFFD6DE);
-  static const rose400 = Color(0xFFFF6B8A);
-  static const rose500 = Color(0xFFFF4D6D);
-  static const rose600 = Color(0xFFE8294F);
-  static const rose700 = Color(0xFFC9184A);
-  static const divider = Color(0xFFFFE4EA);
-  static const textPrimary = Color(0xFF1A0A0E);
-  static const textSecondary = Color(0xFF7A5562);
-  static const textTertiary = Color(0xFFB08090);
-}
-// ─────────────────────────────────────────────────────────────────────────────
+import '../theme/brand_theme.dart';
+
+// ─── Theme Awareness ─────────────────────────────────────────────────────────
 
 class IncidentHistoryScreen extends StatefulWidget {
   const IncidentHistoryScreen({Key? key}) : super(key: key);
@@ -58,31 +45,32 @@ class _IncidentHistoryScreenState extends State<IncidentHistoryScreen> {
   }
 
   void _confirmDelete(BuildContext context, String id) {
+    final c = BrandTheme(context);
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: _C.surface,
+        backgroundColor: c.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
+        title: Text(
           'Delete Incident?',
           style: TextStyle(
-            color: _C.textPrimary,
+            color: c.textPrimary,
             fontWeight: FontWeight.w700,
             fontSize: 18,
           ),
         ),
-        content: const Text(
+        content: Text(
           'This record will be permanently removed from your history.',
-          style: TextStyle(color: _C.textSecondary, fontSize: 14),
+          style: TextStyle(color: c.textSecondary, fontSize: 14),
         ),
         actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text(
+            child: Text(
               'Cancel',
-              style: TextStyle(
-                  color: _C.textTertiary, fontWeight: FontWeight.w600),
+              style:
+                  TextStyle(color: c.textTertiary, fontWeight: FontWeight.w600),
             ),
           ),
           ElevatedButton(
@@ -91,7 +79,7 @@ class _IncidentHistoryScreenState extends State<IncidentHistoryScreen> {
               _deleteIncident(id);
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: _C.rose600,
+              backgroundColor: c.rose600,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10)),
@@ -134,7 +122,7 @@ class _IncidentHistoryScreenState extends State<IncidentHistoryScreen> {
       case 'flood':
         return const Color(0xFFFFD6DE);
       default:
-        return _C.rose100;
+        return const Color(0xFFFFD6DE);
     }
   }
 
@@ -148,10 +136,11 @@ class _IncidentHistoryScreenState extends State<IncidentHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     final statusBarHeight = MediaQuery.of(context).padding.top;
 
     return Scaffold(
-      backgroundColor: _C.bg,
+      backgroundColor: c.bg,
       drawer: const AppDrawer(currentRoute: '/history'),
       body: Column(
         children: [
@@ -159,9 +148,9 @@ class _IncidentHistoryScreenState extends State<IncidentHistoryScreen> {
           Container(
             width: double.infinity,
             padding: EdgeInsets.fromLTRB(24, statusBarHeight + 16, 24, 28),
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: [Color(0xFFFF4D6D), Color(0xFFC9184A)],
+                colors: c.primaryGradient,
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -239,8 +228,7 @@ class _IncidentHistoryScreenState extends State<IncidentHistoryScreen> {
           // ── Body ────────────────────────────────────────────────────────
           Expanded(
             child: _isLoading
-                ? const Center(
-                    child: CircularProgressIndicator(color: _C.rose500))
+                ? Center(child: CircularProgressIndicator(color: c.rose500))
                 : _incidents.isEmpty
                     ? _EmptyState()
                     : ListView.builder(
@@ -283,12 +271,13 @@ class _IncidentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: _C.surface,
+        color: c.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _C.divider, width: 1.2),
+        border: Border.all(color: c.divider, width: 1.2),
         boxShadow: const [
           BoxShadow(
             color: Color(0x0DFF4D6D),
@@ -310,7 +299,7 @@ class _IncidentCard extends StatelessWidget {
                 color: tint,
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Icon(icon, color: _C.rose600, size: 24),
+              child: Icon(icon, color: c.rose600, size: 24),
             ),
             const SizedBox(width: 14),
 
@@ -331,8 +320,8 @@ class _IncidentCard extends StatelessWidget {
                         ),
                         child: Text(
                           '${item['type'] ?? 'Unknown'} Emergency',
-                          style: const TextStyle(
-                            color: _C.rose700,
+                          style: TextStyle(
+                            color: c.rose700,
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                             letterSpacing: 0.2,
@@ -348,10 +337,10 @@ class _IncidentCard extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: const Color(0xFFFFF0F3),
                             borderRadius: BorderRadius.circular(9),
-                            border: Border.all(color: _C.divider, width: 1),
+                            border: Border.all(color: c.divider, width: 1),
                           ),
                           child: const Icon(Icons.delete_outline_rounded,
-                              color: _C.rose500, size: 17),
+                              color: Color(0xFFFF4D6D), size: 17),
                         ),
                       ),
                     ],
@@ -363,8 +352,8 @@ class _IncidentCard extends StatelessWidget {
                     item['description'] ?? 'No description provided.',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: _C.textSecondary,
+                    style: TextStyle(
+                      color: c.textSecondary,
                       fontSize: 13.5,
                       height: 1.45,
                     ),
@@ -372,19 +361,19 @@ class _IncidentCard extends StatelessWidget {
                   const SizedBox(height: 10),
 
                   // Divider
-                  Divider(color: _C.divider, thickness: 1, height: 1),
+                  Divider(color: c.divider, thickness: 1, height: 1),
                   const SizedBox(height: 10),
 
                   // Timestamp row
                   Row(
                     children: [
-                      const Icon(Icons.access_time_rounded,
-                          size: 13, color: _C.textTertiary),
+                      Icon(Icons.access_time_rounded,
+                          size: 13, color: c.textTertiary),
                       const SizedBox(width: 5),
                       Text(
                         dateString,
-                        style: const TextStyle(
-                          color: _C.textTertiary,
+                        style: TextStyle(
+                          color: c.textTertiary,
                           fontSize: 12,
                           letterSpacing: 0.1,
                         ),
@@ -405,6 +394,7 @@ class _IncidentCard extends StatelessWidget {
 class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 40),
@@ -415,28 +405,27 @@ class _EmptyState extends StatelessWidget {
               width: 88,
               height: 88,
               decoration: BoxDecoration(
-                color: _C.rose100,
+                color: c.rose100,
                 borderRadius: BorderRadius.circular(28),
               ),
-              child: const Icon(Icons.history_rounded,
-                  color: _C.rose400, size: 44),
+              child: Icon(Icons.history_rounded, color: c.rose400, size: 44),
             ),
             const SizedBox(height: 20),
-            const Text(
+            Text(
               'No Incidents Yet',
               style: TextStyle(
-                color: _C.textPrimary,
+                color: c.textPrimary,
                 fontSize: 20,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.3,
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Your reported emergencies will\nappear here.',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: _C.textTertiary,
+                color: c.textTertiary,
                 fontSize: 14,
                 height: 1.5,
               ),

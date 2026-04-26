@@ -29,6 +29,7 @@ import '../features/wsn/services/wsn_sos_history_store.dart';
 import '../features/wsn/services/wsn_sos_message_service.dart';
 import 'wsn_emergency_history_screen.dart'; // ✅ fixed
 import 'emergency_contacts_screen.dart'; // Added for contacts
+import '../theme/brand_theme.dart';
 
 /// Main emergency entry: big SOS, BLE discovery, simulated WSN relay, logs, SMS backup.
 class EmergencyScreen extends StatefulWidget {
@@ -257,13 +258,14 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return Scaffold(
-      backgroundColor: const Color(0xFFFFF1F2), // Light pink
+      backgroundColor: c.bg,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        foregroundColor: const Color(0xFF1F2937), // Dark gray
-        title: const Text('Emergency SOS', style: TextStyle(fontWeight: FontWeight.bold)),
+        foregroundColor: c.textPrimary,
+        title: Text('Emergency SOS', style: TextStyle(fontWeight: FontWeight.bold, color: c.textPrimary)),
         centerTitle: true,
         actions: [
           IconButton(
@@ -286,20 +288,20 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               // Header
-              const Text(
+              Text(
                 'Emergency SOS',
                 style: TextStyle(
                   fontSize: 28,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF1F2937),
+                  color: c.textPrimary,
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Quickly alert your emergency contacts',
                 style: TextStyle(
                   fontSize: 16,
-                  color: Color(0xFF4B5563),
+                  color: c.textSecondary,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -334,14 +336,14 @@ class _EmergencyScreenState extends State<EmergencyScreen> {
                     height: 220,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFFFB7185), Color(0xFFE11D48)],
+                      gradient: LinearGradient(
+                        colors: c.primaryGradient,
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFFE11D48).withValues(alpha: 0.4),
+                          color: c.rose500.withValues(alpha: 0.4),
                           blurRadius: 30,
                           spreadRadius: 10,
                           offset: const Offset(0, 10),
@@ -486,13 +488,15 @@ class _ActionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = BrandTheme(context);
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: c.surface,
           borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: c.divider, width: 1),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.05),
@@ -503,13 +507,13 @@ class _ActionCard extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Icon(icon, size: 36, color: const Color(0xFFF43F5E)),
+            Icon(icon, size: 36, color: c.rose500),
             const SizedBox(height: 12),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Color(0xFF1F2937),
+              style: TextStyle(
+                color: c.textPrimary,
                 fontWeight: FontWeight.w600,
                 fontSize: 15,
                 height: 1.3,
