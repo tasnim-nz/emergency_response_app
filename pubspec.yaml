@@ -87,6 +87,7 @@ dependencies:
   # AES encryption for private WSN messages
   encrypt: ^5.0.3
   share_plus: ^13.1.0
+  device_info_plus: ^13.1.0
 
 dev_dependencies:
   flutter_test:

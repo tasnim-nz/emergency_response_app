@@ -27,11 +27,15 @@ class WsnMessage {
   final bool isForwarded;
   final String type;
 
+  // FIX: Use a sentinel so copyWith(targetId: null) actually clears targetId.
+  // Previously `targetId ?? this.targetId` meant you could never set it to null.
+  static const _noValue = Object();
+
   WsnMessage copyWith({
     String? messageId,
     String? senderId,
     String? senderName,
-    String? targetId,
+    Object? targetId = _noValue, // sentinel pattern
     String? data,
     List<String>? visitedNodes,
     DateTime? timestamp,
@@ -45,7 +49,8 @@ class WsnMessage {
       messageId: messageId ?? this.messageId,
       senderId: senderId ?? this.senderId,
       senderName: senderName ?? this.senderName,
-      targetId: targetId ?? this.targetId,
+      targetId:
+          identical(targetId, _noValue) ? this.targetId : targetId as String?,
       data: data ?? this.data,
       visitedNodes: visitedNodes ?? this.visitedNodes,
       timestamp: timestamp ?? this.timestamp,
@@ -64,7 +69,8 @@ class WsnMessage {
       'senderName': senderName,
       'targetId': targetId,
       'data': data,
-      'visitedNodes': visitedNodes,
+      // Copy the list so the receiver cannot mutate our internal state
+      'visitedNodes': List<String>.from(visitedNodes),
       'timestamp': timestamp.toIso8601String(),
       'status': status,
       'isForwarded': isForwarded,
@@ -79,12 +85,14 @@ class WsnMessage {
       senderName: json['senderName'] as String? ?? 'Unknown Node',
       targetId: json['targetId'] as String?,
       data: json['data'] as String? ?? '',
-      visitedNodes:
-          (json['visitedNodes'] as List?)?.cast<String>() ?? <String>[],
+      // Use a mutable copy — relay logic adds localNodeId to this list
+      visitedNodes: List<String>.from(
+        (json['visitedNodes'] as List?)?.cast<String>() ?? <String>[],
+      ),
       timestamp: json['timestamp'] != null
           ? DateTime.parse(json['timestamp'] as String)
           : DateTime.now(),
-      isMine: false,
+      isMine: false, // always false for incoming messages
       isDeliveredLocally: false,
       status: json['status'] as String? ?? 'received',
       isForwarded: json['isForwarded'] as bool? ?? false,

@@ -3,10 +3,11 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:nearby_connections/nearby_connections.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../../../main.dart'; // To access rootScaffoldMessengerKey
+import '../../../main.dart';
 import '../models/node_device.dart';
 import '../models/wsn_message.dart';
 import 'wsn_crypto_service.dart';
@@ -41,7 +42,18 @@ class WsnNearbyService {
   final ValueNotifier<List<NodeDevice>> connectedNodes =
       ValueNotifier<List<NodeDevice>>(const []);
 
+  // FIX: knownNodes maps endpointId -> NodeDevice (not just name)
+  // so UI can show name but send using endpointId as targetId.
   final ValueNotifier<Map<String, String>> knownNodes =
+      ValueNotifier<Map<String, String>>({});
+
+  // FIX: Also map nodeId (logical) -> name, separate from endpointId
+  // When sender picks a target, they pick by endpointId, message carries endpointId as targetId.
+  // But for multi-hop: sender must use the LOGICAL nodeId of the target (localNodeId of target device).
+  // We store endpointId -> logicalNodeId mapping so we can set correct targetId in message.
+  final Map<String, String> _endpointToLogicalId = {};
+  // logicalNodeId -> endpointName mapping for display
+  final ValueNotifier<Map<String, String>> logicalIdToName =
       ValueNotifier<Map<String, String>>({});
 
   final ValueNotifier<List<WsnMessage>> sentMessages =
@@ -86,6 +98,9 @@ class WsnNearbyService {
     localNodeName.value = trimmed.isEmpty ? 'Unknown Node' : trimmed;
   }
 
+  // ─────────────────────────────────────────────────────────────────────────
+  // PERMISSIONS
+  // ─────────────────────────────────────────────────────────────────────────
   Future<bool> ensurePermissions() async {
     if (!isAndroid) {
       permissionState.value = 'Unsupported platform';
@@ -94,41 +109,59 @@ class WsnNearbyService {
 
     permissionState.value = 'Requesting permissions...';
 
-    final scan = await Permission.bluetoothScan.request();
-    final connect = await Permission.bluetoothConnect.request();
-    final advertise = await Permission.bluetoothAdvertise.request();
-    bool granted = scan.isGranted && connect.isGranted && advertise.isGranted;
+    try {
+      final androidInfo = await DeviceInfoPlugin().androidInfo;
+      final sdkInt = androidInfo.version.sdkInt;
+      _log('Android SDK: $sdkInt');
 
-    if (!granted) {
-      final loc = await Permission.locationWhenInUse.request();
-      granted = granted || loc.isGranted;
+      if (sdkInt < 31) {
+        final loc = await Permission.location.request();
+        _log('Android < 12 Permission: location=${loc.name}');
+        permissionState.value = loc.isGranted ? 'Granted' : 'Partial';
+      } else {
+        final results = await [
+          Permission.bluetoothScan,
+          Permission.bluetoothConnect,
+          Permission.bluetoothAdvertise,
+          Permission.nearbyWifiDevices,
+          Permission.location,
+        ].request();
+
+        final allGranted = results[Permission.bluetoothScan]!.isGranted &&
+            results[Permission.bluetoothConnect]!.isGranted &&
+            results[Permission.bluetoothAdvertise]!.isGranted &&
+            results[Permission.nearbyWifiDevices]!.isGranted &&
+            results[Permission.location]!.isGranted;
+
+        permissionState.value = allGranted ? 'Granted' : 'Partial';
+        _log('Android >= 12 Permissions: allGranted=$allGranted');
+      }
+    } catch (e) {
+      _log('Permission check error: $e');
+      permissionState.value = 'Error';
     }
 
-    if (granted) {
-      permissionState.value = 'Granted';
-      return true;
-    }
-
-    final permanentlyDenied = scan.isPermanentlyDenied ||
-        connect.isPermanentlyDenied ||
-        advertise.isPermanentlyDenied;
-    permissionState.value = permanentlyDenied ? 'Permanently denied' : 'Denied';
-    statusText.value =
-        'Permission denied. Allow Bluetooth and Location permissions.';
-    return false;
+    return true;
   }
 
+  // ─────────────────────────────────────────────────────────────────────────
+  // ADVERTISING
+  // ─────────────────────────────────────────────────────────────────────────
   Future<void> startAdvertising() async {
-    if (!await ensurePermissions()) return;
+    await ensurePermissions();
     if (isAdvertising.value) return;
 
     _log('Advertising start requested');
     advertiseState.value = 'Starting...';
 
-    final name = localNodeName.value;
+    // FIX: Advertise with localNodeId embedded in name so other devices
+    // can extract our logical nodeId from the endpointName.
+    // Format: "DisplayName|logicalNodeId"
+    final advertiseName = '${localNodeName.value}|$localNodeId';
+
     try {
       final ok = await _nearby.startAdvertising(
-        name,
+        advertiseName,
         strategy,
         onConnectionInitiated: _onConnectionInitiated,
         onConnectionResult: _onConnectionResult,
@@ -138,14 +171,46 @@ class WsnNearbyService {
 
       isAdvertising.value = ok;
       advertiseState.value = ok ? 'Advertising' : 'Failed';
-      statusText.value =
-          ok ? 'Advertising as $name' : 'Advertising failed to start.';
-      _log(ok ? 'Advertising started as "$name"' : 'Advertising failed');
+      statusText.value = ok
+          ? 'Advertising as ${localNodeName.value}'
+          : 'Advertising failed to start.';
+      _log(ok
+          ? 'Advertising started as "${localNodeName.value}"'
+          : 'Advertising failed');
+
+      if (!ok) {
+        Future.delayed(const Duration(seconds: 3), _retryAdvertising);
+      }
     } catch (e) {
       isAdvertising.value = false;
       advertiseState.value = 'Error';
-      statusText.value = 'Advertising error: $e';
-      _log('Advertising error: $e');
+      statusText.value = 'Advertising error, retrying...';
+      _log('Advertising error: $e. Retrying in 3s...');
+      Future.delayed(const Duration(seconds: 3), _retryAdvertising);
+    }
+  }
+
+  Future<void> _retryAdvertising() async {
+    if (isAdvertising.value) return;
+    _log('Retrying advertising...');
+    final advertiseName = '${localNodeName.value}|$localNodeId';
+    try {
+      final ok = await _nearby.startAdvertising(
+        advertiseName,
+        strategy,
+        onConnectionInitiated: _onConnectionInitiated,
+        onConnectionResult: _onConnectionResult,
+        onDisconnected: _onDisconnected,
+        serviceId: _serviceId,
+      );
+      isAdvertising.value = ok;
+      advertiseState.value = ok ? 'Advertising' : 'Failed';
+      statusText.value = ok
+          ? 'Advertising as ${localNodeName.value}'
+          : 'Advertising retry failed.';
+    } catch (e) {
+      _log('Advertising retry failed: $e');
+      advertiseState.value = 'Failed';
     }
   }
 
@@ -159,17 +224,20 @@ class WsnNearbyService {
     _log('Advertising stopped');
   }
 
+  // ─────────────────────────────────────────────────────────────────────────
+  // DISCOVERY
+  // ─────────────────────────────────────────────────────────────────────────
   Future<void> startDiscovery() async {
-    if (!await ensurePermissions()) return;
+    await ensurePermissions();
     if (isDiscovering.value) return;
 
     _log('Discovery start requested');
     discoveryState.value = 'Starting...';
 
-    final name = localNodeName.value;
+    final advertiseName = '${localNodeName.value}|$localNodeId';
     try {
       final ok = await _nearby.startDiscovery(
-        name,
+        advertiseName,
         strategy,
         onEndpointFound: _onEndpointFound,
         onEndpointLost: _onEndpointLost,
@@ -180,12 +248,40 @@ class WsnNearbyService {
       discoveryState.value = ok ? 'Discovering' : 'Failed';
       statusText.value =
           ok ? 'Discovering nearby nodes...' : 'Discovery failed to start.';
-      _log(ok ? 'Discovery started as "$name"' : 'Discovery failed');
+      _log(ok
+          ? 'Discovery started as "${localNodeName.value}"'
+          : 'Discovery failed');
+
+      if (!ok) {
+        Future.delayed(const Duration(seconds: 3), _retryDiscovery);
+      }
     } catch (e) {
-      isDiscovering.value = false;
+      _log('Discovery error: $e. Retrying in 3s...');
       discoveryState.value = 'Error';
-      statusText.value = 'Discovery error: $e';
-      _log('Discovery error: $e');
+      statusText.value = 'Discovery error, retrying...';
+      Future.delayed(const Duration(seconds: 3), _retryDiscovery);
+    }
+  }
+
+  Future<void> _retryDiscovery() async {
+    if (isDiscovering.value) return;
+    _log('Retrying discovery...');
+    final advertiseName = '${localNodeName.value}|$localNodeId';
+    try {
+      final ok = await _nearby.startDiscovery(
+        advertiseName,
+        strategy,
+        onEndpointFound: _onEndpointFound,
+        onEndpointLost: _onEndpointLost,
+        serviceId: _serviceId,
+      );
+      isDiscovering.value = ok;
+      discoveryState.value = ok ? 'Discovering' : 'Failed';
+      statusText.value = ok ? 'Discovering...' : 'Discovery retry failed.';
+    } catch (e) {
+      _log('Discovery retry failed: $e');
+      discoveryState.value = 'Failed';
+      statusText.value = 'Discovery failed after retry.';
     }
   }
 
@@ -199,6 +295,9 @@ class WsnNearbyService {
     _log('Discovery stopped');
   }
 
+  // ─────────────────────────────────────────────────────────────────────────
+  // CONNECTION
+  // ─────────────────────────────────────────────────────────────────────────
   Future<void> requestConnection(String endpointId) async {
     if (_pendingConnectionIds.contains(endpointId)) {
       _log('Duplicate connection request ignored: $endpointId');
@@ -209,16 +308,16 @@ class WsnNearbyService {
       return;
     }
 
-    if (!await ensurePermissions()) return;
+    await ensurePermissions();
 
-    final name = localNodeName.value;
+    final advertiseName = '${localNodeName.value}|$localNodeId';
     _pendingConnectionIds.add(endpointId);
     _updateNode(endpointId, isDiscovered: true, isConnected: false);
 
     _log('Requesting connection to $endpointId');
     try {
       await _nearby.requestConnection(
-        name,
+        advertiseName,
         endpointId,
         onConnectionInitiated: _onConnectionInitiated,
         onConnectionResult: _onConnectionResult,
@@ -244,7 +343,6 @@ class WsnNearbyService {
               final jsonStr = utf8.decode(payload.bytes!);
               final Map<String, dynamic> data = jsonDecode(jsonStr);
               final msg = WsnMessage.fromJson(data);
-
               _handleReceivedMessage(msg, id);
             } catch (e) {
               _log('Failed to decode payload from $id: $e');
@@ -261,24 +359,39 @@ class WsnNearbyService {
     }
   }
 
-  Future<void> sendMessage(String text, {String? targetName}) async {
-    final type = targetName == null ? 'BROADCAST' : 'DIRECT';
+  // ─────────────────────────────────────────────────────────────────────────
+  // SEND MESSAGE
+  // FIX: targetId in the message = LOGICAL nodeId of the target device,
+  // so multi-hop relay can match correctly using localNodeId.
+  // UI should pass endpointId via targetId; we convert to logicalNodeId here.
+  // ─────────────────────────────────────────────────────────────────────────
+  Future<void> sendMessage(String text, {String? targetId}) async {
+    final trimmedText = text.trim();
+    if (trimmedText.isEmpty) return;
 
-    // Encrypt DIRECT messages; leave BROADCAST as plain text
-    final String dataPayload;
+    // FIX: Convert endpointId -> logicalNodeId for the targetId field
+    // so intermediate nodes can match `msg.targetId == localNodeId` correctly.
+    final String? targetLogicalId =
+        targetId != null ? (_endpointToLogicalId[targetId] ?? targetId) : null;
+
+    final type = targetLogicalId == null ? 'BROADCAST' : 'DIRECT';
+
+    final String wirePayload;
     if (type == 'DIRECT') {
-      dataPayload = WsnCryptoService.instance.encryptMessage(text.trim());
+      wirePayload = WsnCryptoService.instance.encryptMessage(trimmedText);
     } else {
-      dataPayload = text.trim();
+      wirePayload = trimmedText;
     }
 
-    final msg = WsnMessage(
-      messageId: DateTime.now().millisecondsSinceEpoch.toString(),
+    final messageId = DateTime.now().millisecondsSinceEpoch.toString();
+
+    final wireMsg = WsnMessage(
+      messageId: messageId,
       senderId: localNodeId,
       senderName: localNodeName.value,
-      targetId: targetName,
+      targetId: targetLogicalId, // logical nodeId, NOT endpointId
       type: type,
-      data: dataPayload,
+      data: wirePayload,
       visitedNodes: [localNodeId],
       timestamp: DateTime.now(),
       isMine: true,
@@ -286,136 +399,121 @@ class WsnNearbyService {
       status: 'pending',
     );
 
-    // Store plain text locally so sender sees readable text
-    final localMsg = msg.copyWith(data: text.trim());
+    final localMsg = wireMsg.copyWith(data: trimmedText, status: 'pending');
 
-    _processedMessageIds.add(msg.messageId);
-
-    // Save locally as pending (plain text for sender's display)
+    _processedMessageIds.add(messageId);
     sentMessages.value = [localMsg, ...sentMessages.value];
 
-    // Send encrypted payload over the wire
-    final payloadBytes = utf8.encode(jsonEncode(msg.toJson()));
+    final payloadBytes = utf8.encode(jsonEncode(wireMsg.toJson()));
+    final connectedIds = _connectedById.keys.toList();
 
-    try {
-      final connectedIds = _connectedById.keys.toList();
-
-      if (connectedIds.isEmpty) {
-        _log('[WSN-RELAY] No connected endpoints to send or relay to');
-        _updateMessageStatus(msg.messageId, 'failed');
-      } else {
-        _log(
-            '[WSN-RELAY] Broadcasting/Relaying to ${connectedIds.length} neighbor(s)');
-        for (final id in connectedIds) {
-          await _nearby.sendBytesPayload(
-              id, Uint8List.fromList(payloadBytes));
-        }
-        _updateMessageStatus(msg.messageId, 'sent');
-      }
-    } catch (e) {
-      _log('Failed to send message: $e');
-      _updateMessageStatus(msg.messageId, 'failed');
+    if (connectedIds.isEmpty) {
+      _log('[WSN-SEND] No connected endpoints');
+      _updateMessageStatus(messageId, 'failed');
+      return;
     }
+
+    bool anySuccess = false;
+    for (final id in connectedIds) {
+      try {
+        _log('[WSN-SEND] Sending to $id (type=$type)');
+        await _nearby.sendBytesPayload(id, Uint8List.fromList(payloadBytes));
+        anySuccess = true;
+        _log('[WSN-SEND] Send success to $id');
+      } catch (e) {
+        _log('[WSN-SEND] Send failed to $id: $e');
+      }
+    }
+
+    _updateMessageStatus(messageId, anySuccess ? 'sent' : 'failed');
   }
 
+  // ─────────────────────────────────────────────────────────────────────────
+  // RECEIVE / RELAY
+  // ─────────────────────────────────────────────────────────────────────────
   Future<void> _handleReceivedMessage(
       WsnMessage msg, String fromEndpointId) async {
     if (_processedMessageIds.contains(msg.messageId)) {
-      _log('[WSN-RELAY] Ignored duplicate message: ${msg.messageId}');
+      _log('[WSN-RELAY] Ignored duplicate: ${msg.messageId}');
       return;
     }
     _processedMessageIds.add(msg.messageId);
 
-    _log(
-        '[WSN-RELAY] Message received: ${msg.messageId} from ${msg.senderName} (${msg.senderId}) target: ${msg.targetId}');
-    _log('[WSN-RELAY] Visited nodes before: ${msg.visitedNodes}');
+    _log('[WSN-RELAY] Received ${msg.messageId} from ${msg.senderName} '
+        'type=${msg.type} target=${msg.targetId} myLogicalId=$localNodeId');
 
+    // Track sender's logical nodeId -> name mapping for display
     if (msg.senderId.isNotEmpty && msg.senderName.isNotEmpty) {
       final currentKnown = Map<String, String>.from(knownNodes.value);
       if (currentKnown[msg.senderId] != msg.senderName) {
         currentKnown[msg.senderId] = msg.senderName;
         knownNodes.value = currentKnown;
       }
+
+      // Also update logicalIdToName for dropdown use
+      final currentLogical = Map<String, String>.from(logicalIdToName.value);
+      if (currentLogical[msg.senderId] != msg.senderName) {
+        currentLogical[msg.senderId] = msg.senderName;
+        logicalIdToName.value = currentLogical;
+      }
     }
 
+    // Loop detection
     if (msg.visitedNodes.contains(localNodeId)) {
-      _log('[WSN-RELAY] Loop detected. Dropping message.');
+      _log('[WSN-RELAY] Loop detected. Dropping.');
       return;
     }
 
-    final newVisited = List<String>.from(msg.visitedNodes);
-    newVisited.add(localNodeId);
-    _log('[WSN-RELAY] Visited nodes after: $newVisited');
+    final newVisited = List<String>.from(msg.visitedNodes)..add(localNodeId);
 
-    bool isForMe = msg.type == 'DIRECT' && msg.targetId == localNodeName.value;
-    bool isBroadcast = msg.type == 'BROADCAST';
+    // FIX: Match targetId (logical nodeId) against MY localNodeId
+    final bool isForMe = msg.type == 'DIRECT' && msg.targetId == localNodeId;
+    final bool isBroadcast = msg.type == 'BROADCAST';
 
     if (isForMe) {
-      _log(
-          '[WSN-RELAY] Current node is the target. Decrypting and displaying locally.');
+      // ✅ This DIRECT message is addressed to me — decrypt and show
+      _log('[WSN-RELAY] ✅ DIRECT message for me — decrypting');
       final decryptedData = WsnCryptoService.instance.decryptMessage(msg.data);
-      _addToReceived(
-          msg.copyWith(status: 'received', visitedNodes: newVisited, data: decryptedData));
-    } else if (isBroadcast) {
-      _log('[WSN-RELAY] Broadcast message. Displaying locally and forwarding.');
-      _addToReceived(
-          msg.copyWith(status: 'broadcast', visitedNodes: newVisited));
+      _addToReceived(msg.copyWith(
+          status: 'received', visitedNodes: newVisited, data: decryptedData));
 
-      // Show relay notification for broadcast message
-      _showRelayNotificationIfNeeded(msg);
-
-      _forwardMessage(msg.copyWith(visitedNodes: newVisited), fromEndpointId);
-    } else {
-      // This is a relay node (message is for someone else)
-      _log(
-          '[WSN-RELAY] Target is ${msg.targetId}. Current node is not target. Forwarding.');
-
-      // Show relay notification - this device is acting as middleman
-      _showRelayNotificationIfNeeded(msg);
-
-      _forwardMessage(msg.copyWith(visitedNodes: newVisited, isForwarded: true),
-          fromEndpointId);
-    }
-  }
-
-  /// Show a relay notification if not already shown for this message.
-  void _showRelayNotificationIfNeeded(WsnMessage msg) {
-    if (_forwardingNotificationShown.contains(msg.messageId)) {
-      return; // Already showed notification for this message
-    }
-
-    _forwardingNotificationShown.add(msg.messageId);
-
-    // Show in-app snackbar
-    _showRelaySnackBar(msg);
-
-    // Show system notification (async, non-blocking)
-    final senderId = msg.senderId.trim();
-    final senderName = msg.senderName.trim();
-
-    if (senderId.isNotEmpty && senderName.isNotEmpty) {
-      // Calculate TTL from hops (assuming initial TTL was defined somewhere)
-      // For now, use a default or infer from visitedNodes length
-      final hopsCount = msg.visitedNodes.length;
-      final estimatedTtl =
-          (5 - hopsCount).clamp(0, 5); // Estimate based on hops
-
-      WsnNotificationService.showForwardingNotification(
-        senderId: senderId,
-        senderName: senderName,
-        ttlRemaining: estimatedTtl,
+      WsnNotificationService.showDirectMessageNotification(
+        senderId: msg.senderId,
+        senderName: msg.senderName,
         messageId: msg.messageId,
       );
+    } else if (isBroadcast) {
+      // 📡 BROADCAST — show locally AND forward to others
+      _log('[WSN-RELAY] 📡 BROADCAST — showing and forwarding');
+      _addToReceived(
+          msg.copyWith(status: 'broadcast', visitedNodes: newVisited));
+      _forwardMessage(msg.copyWith(visitedNodes: newVisited), fromEndpointId);
+    } else {
+      // 🔀 DIRECT but NOT for me — relay silently, do NOT show in chat
+      _log(
+          '[WSN-RELAY] 🔀 DIRECT for ${msg.targetId} (I am $localNodeId) — relaying silently');
+      // FIX: Only show a small relay indicator (no chat bubble, no full notification)
+      _showRelayNotificationIfNeeded(msg);
+      _forwardMessage(msg.copyWith(visitedNodes: newVisited, isForwarded: true),
+          fromEndpointId);
+      // NOTE: Do NOT call _addToReceived here — intermediate node must NOT see the message
     }
   }
 
-  /// Show an in-app snackbar when relaying a message.
+  void _showRelayNotificationIfNeeded(WsnMessage msg) {
+    if (_forwardingNotificationShown.contains(msg.messageId)) return;
+    _forwardingNotificationShown.add(msg.messageId);
+
+    // FIX: Show only a subtle snackbar — no push notification for relay
+    _showRelaySnackBar(msg);
+  }
+
   void _showRelaySnackBar(WsnMessage msg) {
     try {
       rootScaffoldMessengerKey.currentState?.showSnackBar(
         SnackBar(
           content: Text(
-            'Forwarding message from ${msg.senderName}...',
+            '↗ Relaying message from ${msg.senderName}...',
             style: const TextStyle(fontWeight: FontWeight.w500),
           ),
           duration: const Duration(milliseconds: 1500),
@@ -424,15 +522,20 @@ class WsnNearbyService {
         ),
       );
     } catch (e) {
-      debugPrint('[WSN] Error showing relay snackbar: $e');
+      debugPrint('[WSN] Relay snackbar error: $e');
     }
   }
 
   void _addToReceived(WsnMessage msg) {
     receivedMessages.value = [msg, ...receivedMessages.value];
+    // Show snackbar only for messages actually delivered to this node
     rootScaffoldMessengerKey.currentState?.showSnackBar(
       SnackBar(
-        content: Text('New message from ${msg.senderName}: ${msg.data}'),
+        content: Text(
+          msg.type == 'BROADCAST'
+              ? '📡 Broadcast from ${msg.senderName}: ${msg.data}'
+              : '💬 Message from ${msg.senderName}: ${msg.data}',
+        ),
         duration: const Duration(seconds: 3),
         behavior: SnackBarBehavior.floating,
       ),
@@ -441,25 +544,23 @@ class WsnNearbyService {
 
   Future<void> _forwardMessage(WsnMessage msg, String sourceEndpointId) async {
     final connectedIds = _connectedById.keys.toList();
-    final eligibleNeighbors =
-        connectedIds.where((id) => id != sourceEndpointId && !msg.visitedNodes.contains(id)).toList();
+    final eligible = connectedIds
+        .where((id) => id != sourceEndpointId && !msg.visitedNodes.contains(id))
+        .toList();
 
-    _log(
-        '[WSN-RELAY] Eligible neighbors for forwarding: $eligibleNeighbors (Skipped source: $sourceEndpointId)');
-
-    if (eligibleNeighbors.isEmpty) {
-      _log('[WSN-RELAY] No relay path available. Not forwarding.');
+    _log('[WSN-RELAY] Eligible for forwarding: $eligible');
+    if (eligible.isEmpty) {
+      _log('[WSN-RELAY] No relay path. Dropping.');
       return;
     }
 
     final payloadBytes = utf8.encode(jsonEncode(msg.toJson()));
-    for (final id in eligibleNeighbors) {
+    for (final id in eligible) {
       try {
-        _log('[WSN-RELAY] Forwarding to neighbor: $id');
         await _nearby.sendBytesPayload(id, Uint8List.fromList(payloadBytes));
-        _log('[WSN-RELAY] Forward send success to $id');
+        _log('[WSN-RELAY] Forwarded to $id');
       } catch (e) {
-        _log('[WSN-RELAY] Forward send failure to $id: $e');
+        _log('[WSN-RELAY] Forward failed to $id: $e');
       }
     }
   }
@@ -477,7 +578,6 @@ class WsnNearbyService {
     try {
       await _nearby.rejectConnection(endpointId);
     } catch (e) {
-      statusText.value = 'Reject connection error: $e';
       _log('Reject connection error: $e');
     }
   }
@@ -487,37 +587,36 @@ class WsnNearbyService {
     try {
       await _nearby.disconnectFromEndpoint(endpointId);
     } catch (e) {
-      statusText.value = 'Disconnect error: $e';
       _log('Disconnect error: $e');
     }
-
     _pendingConnectionIds.remove(endpointId);
     _connectedById.remove(endpointId);
+    _endpointToLogicalId.remove(endpointId);
     _updateNode(endpointId, isConnected: false);
   }
 
+  // ─────────────────────────────────────────────────────────────────────────
+  // NODE MANAGEMENT
+  // ─────────────────────────────────────────────────────────────────────────
+
+  /// Returns list of all known nodes with their display names.
+  /// UI should use node.endpointId as the key but show node.endpointName.
   List<NodeDevice> get allNodes {
     final map = <String, NodeDevice>{};
     map.addAll(_discoveredById);
     for (final entry in _connectedById.entries) {
       map[entry.key] = entry.value;
     }
-    final list = map.values.toList()
+    return map.values.toList()
       ..sort((a, b) {
-        if (a.isConnected != b.isConnected) {
-          return a.isConnected ? -1 : 1;
-        }
-        if (a.isDiscovered != b.isDiscovered) {
-          return a.isDiscovered ? -1 : 1;
-        }
+        if (a.isConnected != b.isConnected) return a.isConnected ? -1 : 1;
+        if (a.isDiscovered != b.isDiscovered) return a.isDiscovered ? -1 : 1;
         return b.lastSeen.compareTo(a.lastSeen);
       });
-    return list;
   }
 
-  bool isConnecting(String endpointId) {
-    return _pendingConnectionIds.contains(endpointId);
-  }
+  bool isConnecting(String endpointId) =>
+      _pendingConnectionIds.contains(endpointId);
 
   String connectionLabel(NodeDevice node) {
     if (isConnecting(node.endpointId)) return 'Connecting';
@@ -526,19 +625,35 @@ class WsnNearbyService {
     return 'Disconnected';
   }
 
-  void _onEndpointFound(
-    String endpointId,
-    String endpointName,
-    String _,
-  ) {
-    final name = _sanitizeName(endpointName);
-    _log('Endpoint found: $endpointId ($name)');
-    _updateNode(
-      endpointId,
-      endpointName: name,
-      isDiscovered: true,
-      isConnected: _connectedById.containsKey(endpointId),
-    );
+  // FIX: Parse "DisplayName|logicalNodeId" format from endpointName.
+  // Returns (displayName, logicalNodeId) tuple.
+  (String displayName, String? logicalId) _parseEndpointName(String raw) {
+    final parts = raw.split('|');
+    if (parts.length == 2 && parts[1].isNotEmpty) {
+      return (_sanitizeName(parts[0]), parts[1]);
+    }
+    return (_sanitizeName(raw), null);
+  }
+
+  void _onEndpointFound(String endpointId, String endpointName, String _) {
+    final (displayName, logicalId) = _parseEndpointName(endpointName);
+    _log(
+        'Endpoint found: $endpointId (display=$displayName, logicalId=$logicalId)');
+
+    // Store endpointId -> logicalId mapping
+    if (logicalId != null) {
+      _endpointToLogicalId[endpointId] = logicalId;
+
+      // Update logicalIdToName for dropdown display
+      final currentLogical = Map<String, String>.from(logicalIdToName.value);
+      currentLogical[logicalId] = displayName;
+      logicalIdToName.value = currentLogical;
+    }
+
+    _updateNode(endpointId,
+        endpointName: displayName,
+        isDiscovered: true,
+        isConnected: _connectedById.containsKey(endpointId));
   }
 
   void _onEndpointLost(String? endpointId) {
@@ -548,22 +663,29 @@ class WsnNearbyService {
       _updateNode(endpointId, isDiscovered: false);
     } else {
       _discoveredById.remove(endpointId);
+      _endpointToLogicalId.remove(endpointId);
       _publishNodes();
     }
   }
 
   void _onConnectionInitiated(String endpointId, ConnectionInfo info) {
-    final name = _sanitizeName(info.endpointName);
-    _log('Connection initiated: $endpointId ($name)');
+    final (displayName, logicalId) = _parseEndpointName(info.endpointName);
+    _log(
+        'Connection initiated: $endpointId (display=$displayName, logicalId=$logicalId)');
+
+    if (logicalId != null) {
+      _endpointToLogicalId[endpointId] = logicalId;
+
+      final currentLogical = Map<String, String>.from(logicalIdToName.value);
+      currentLogical[logicalId] = displayName;
+      logicalIdToName.value = currentLogical;
+    }
 
     _pendingConnectionIds.add(endpointId);
-    _updateNode(
-      endpointId,
-      endpointName: name,
-      isDiscovered: true,
-      isConnected: false,
-    );
+    _updateNode(endpointId,
+        endpointName: displayName, isDiscovered: true, isConnected: false);
 
+    // Always accept on both sides
     acceptConnection(endpointId);
   }
 
@@ -585,7 +707,7 @@ class WsnNearbyService {
       return;
     }
 
-    _log('Connection failed: $endpointId ($name) status=$status');
+    _log('Connection failed: $endpointId status=$status');
     _connectedById.remove(endpointId);
     _updateNode(endpointId, isConnected: false);
     statusText.value = 'Connection failed: $status';
@@ -594,7 +716,6 @@ class WsnNearbyService {
   void _onDisconnected(String endpointId) {
     final name = _nameFor(endpointId);
     _log('Disconnected: $endpointId ($name)');
-
     _pendingConnectionIds.remove(endpointId);
     _connectedById.remove(endpointId);
 
@@ -603,28 +724,21 @@ class WsnNearbyService {
     } else {
       _updateNode(endpointId, isConnected: false, isDiscovered: false);
     }
-
     statusText.value = 'Disconnected from $name';
   }
 
-  String _nameFor(String endpointId) {
-    return _discoveredById[endpointId]?.endpointName ??
-        _connectedById[endpointId]?.endpointName ??
-        endpointId;
-  }
+  String _nameFor(String endpointId) =>
+      _discoveredById[endpointId]?.endpointName ??
+      _connectedById[endpointId]?.endpointName ??
+      endpointId;
 
   String _sanitizeName(String name) {
     final trimmed = name.trim();
-    if (trimmed.isEmpty) return 'Unknown Node';
-    return trimmed;
+    return trimmed.isEmpty ? 'Unknown Node' : trimmed;
   }
 
-  void _updateNode(
-    String endpointId, {
-    String? endpointName,
-    bool? isConnected,
-    bool? isDiscovered,
-  }) {
+  void _updateNode(String endpointId,
+      {String? endpointName, bool? isConnected, bool? isDiscovered}) {
     if (endpointName != null) {
       final currentKnown = Map<String, String>.from(knownNodes.value);
       final sanitized = _sanitizeName(endpointName);
@@ -650,10 +764,7 @@ class WsnNearbyService {
       lastSeen: DateTime.now(),
     );
 
-    if (updated.isConnected) {
-      _connectedById[endpointId] = updated;
-    }
-
+    if (updated.isConnected) _connectedById[endpointId] = updated;
     if (updated.isDiscovered) {
       _discoveredById[endpointId] = updated;
     } else if (!updated.isConnected) {
@@ -673,6 +784,7 @@ class WsnNearbyService {
     _discoveredById.clear();
     _connectedById.clear();
     _pendingConnectionIds.clear();
+    _endpointToLogicalId.clear();
     _publishNodes();
     statusText.value = 'Cleared nearby nodes.';
     _log('Nearby node lists cleared');
@@ -684,6 +796,7 @@ class WsnNearbyService {
     } catch (_) {}
     _pendingConnectionIds.clear();
     _connectedById.clear();
+    _endpointToLogicalId.clear();
     _publishNodes();
     statusText.value = 'All endpoints disconnected.';
     _log('All endpoints stopped');
@@ -701,13 +814,10 @@ class WsnNearbyService {
     discoveredNodes.dispose();
     connectedNodes.dispose();
     knownNodes.dispose();
-
-    // Clean up notification tracking
+    logicalIdToName.dispose();
     _forwardingNotificationShown.clear();
     _processedMessageIds.clear();
   }
 
-  void _log(String message) {
-    debugPrint('[WSN] $message');
-  }
+  void _log(String message) => debugPrint('[WSN] $message');
 }

@@ -22,16 +22,19 @@ class WsnChatScreen extends StatefulWidget {
 class _WsnChatScreenState extends State<WsnChatScreen> {
   final WsnNearbyService _nearby = WsnNearbyService.instance;
   final TextEditingController _msgController = TextEditingController();
-  String? _selectedTargetName;
+  final ScrollController _scrollController = ScrollController();
+
+  String? _selectedTargetId;
   bool _isComposing = false;
+  bool _showDebug = false;
 
   @override
   void initState() {
     super.initState();
     _nearby.connectedNodes.addListener(_rebuild);
     _nearby.knownNodes.addListener(_rebuild);
-    _nearby.sentMessages.addListener(_rebuild);
-    _nearby.receivedMessages.addListener(_rebuild);
+    _nearby.sentMessages.addListener(_rebuildAndScroll);
+    _nearby.receivedMessages.addListener(_rebuildAndScroll);
     _msgController.addListener(() {
       setState(() {
         _isComposing = _msgController.text.trim().isNotEmpty;
@@ -43,9 +46,10 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
   void dispose() {
     _nearby.connectedNodes.removeListener(_rebuild);
     _nearby.knownNodes.removeListener(_rebuild);
-    _nearby.sentMessages.removeListener(_rebuild);
-    _nearby.receivedMessages.removeListener(_rebuild);
+    _nearby.sentMessages.removeListener(_rebuildAndScroll);
+    _nearby.receivedMessages.removeListener(_rebuildAndScroll);
     _msgController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -53,20 +57,43 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
     if (mounted) setState(() {});
   }
 
+  void _rebuildAndScroll() {
+    if (!mounted) return;
+    setState(() {});
+    // Auto-scroll to bottom when new message arrives
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
   void _sendMessage() {
     final text = _msgController.text.trim();
     if (text.isEmpty) return;
-
-    _nearby.sendMessage(text, targetName: _selectedTargetName);
+    _nearby.sendMessage(text, targetId: _selectedTargetId);
     _msgController.clear();
   }
 
+  /// Merge sent + received, deduplicate by messageId, sort oldest-first.
   List<WsnMessage> get _allMessages {
-    final List<WsnMessage> list = [
-      ..._nearby.sentMessages.value,
-      ..._nearby.receivedMessages.value
-    ];
-    list.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    final Map<String, WsnMessage> seen = {};
+
+    // Sent messages first so isMine=true wins over any relay echo
+    for (final m in _nearby.sentMessages.value) {
+      seen[m.messageId] = m;
+    }
+    // Received messages — only add if not already present as sent
+    for (final m in _nearby.receivedMessages.value) {
+      seen.putIfAbsent(m.messageId, () => m);
+    }
+
+    final list = seen.values.toList()
+      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
     return list;
   }
 
@@ -95,13 +122,12 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
                     ),
                   )
                 : ListView.builder(
+                    controller: _scrollController,
                     padding:
                         const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     itemCount: messages.length,
-                    itemBuilder: (context, i) {
-                      final msg = messages[i];
-                      return _buildMessageBubble(msg);
-                    },
+                    itemBuilder: (context, i) =>
+                        _buildMessageBubble(messages[i]),
                   ),
           ),
           _buildInputArea(connectedNodes.isEmpty),
@@ -110,17 +136,11 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
     );
   }
 
-  bool _showDebug = false;
-
   Widget _buildDebugPanel() {
     return Column(
       children: [
         GestureDetector(
-          onTap: () {
-            setState(() {
-              _showDebug = !_showDebug;
-            });
-          },
+          onTap: () => setState(() => _showDebug = !_showDebug),
           child: Container(
             color: Colors.grey.shade200,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -135,7 +155,7 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
                         fontWeight: FontWeight.bold)),
                 const Spacer(),
                 Icon(_showDebug ? Icons.expand_less : Icons.expand_more,
-                    size: 16, color: Colors.black54)
+                    size: 16, color: Colors.black54),
               ],
             ),
           ),
@@ -153,39 +173,62 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
                 Text('My Node ID: ${_nearby.localNodeId}',
                     style: const TextStyle(fontSize: 10)),
                 Text(
-                    'Discovered Nodes: ${_nearby.discoveredNodes.value.length}',
+                    'Discovered: ${_nearby.discoveredNodes.value.length}  '
+                    'Connected: ${_nearby.connectedNodes.value.length}  '
+                    'Known: ${_nearby.knownNodes.value.length}',
                     style: const TextStyle(fontSize: 10)),
-                Text('Connected Nodes: ${_nearby.connectedNodes.value.length}',
+                Text(
+                    'Selected Target: ${_selectedTargetId != null ? (_nearby.knownNodes.value[_selectedTargetId] ?? _selectedTargetId) : "Broadcast"}',
                     style: const TextStyle(fontSize: 10)),
-                Text('Known Nodes: ${_nearby.knownNodes.value.length}',
-                    style: const TextStyle(fontSize: 10)),
-                Text('Selected Target: ${_selectedTargetName ?? "Broadcast"}',
+                Text(
+                    'Sent: ${_nearby.sentMessages.value.length}  '
+                    'Received: ${_nearby.receivedMessages.value.length}',
                     style: const TextStyle(fontSize: 10)),
               ],
             ),
-          )
+          ),
       ],
     );
   }
 
-  Widget _buildNodeSelector(List<NodeDevice> connectedNodes, Map<String, String> knownNodes) {
-    final connectedNames = connectedNodes.map((n) => n.endpointName).toSet();
-    final knownItems = knownNodes.entries.map((e) {
-      final name = e.value;
-      final isConnected = connectedNames.contains(name);
-      return DropdownMenuItem<String?>(
-        value: name,
-        child: Text('$name ${isConnected ? '(Connected)' : '(Distant/Offline)'}'),
-      );
-    }).toList();
+  Widget _buildNodeSelector(
+      List<NodeDevice> connectedNodes, Map<String, String> knownNodes) {
+    final connectedEndpointIds =
+        connectedNodes.map((n) => n.endpointId).toSet();
 
-    knownItems.sort((a, b) {
-      final aStr = (a.child as Text).data!;
-      final bStr = (b.child as Text).data!;
-      if (aStr.contains('(Connected)') && !bStr.contains('(Connected)')) return -1;
-      if (!aStr.contains('(Connected)') && bStr.contains('(Connected)')) return 1;
-      return aStr.compareTo(bStr);
-    });
+    // Exclude our own node
+    final filteredKnown =
+        knownNodes.entries.where((e) => e.key != _nearby.localNodeId).toList();
+
+    final knownItems = filteredKnown.map((e) {
+      final nodeId = e.key;
+      final name = e.value;
+      final isConnected = connectedEndpointIds.contains(nodeId);
+      return DropdownMenuItem<String?>(
+        value: nodeId,
+        child:
+            Text('$name${isConnected ? ' (Connected)' : ' (Distant/Offline)'}'),
+      );
+    }).toList()
+      ..sort((a, b) {
+        final aStr = (a.child as Text).data!;
+        final bStr = (b.child as Text).data!;
+        if (aStr.contains('(Connected)') && !bStr.contains('(Connected)')) {
+          return -1;
+        }
+        if (!aStr.contains('(Connected)') && bStr.contains('(Connected)')) {
+          return 1;
+        }
+        return aStr.compareTo(bStr);
+      });
+
+    // Reset to broadcast if selected target disappeared
+    if (_selectedTargetId != null &&
+        !knownNodes.containsKey(_selectedTargetId)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _selectedTargetId = null);
+      });
+    }
 
     return Container(
       color: Colors.blueGrey.shade50,
@@ -198,7 +241,7 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
           Expanded(
             child: DropdownButton<String?>(
               isExpanded: true,
-              value: _selectedTargetName,
+              value: _selectedTargetId,
               hint: const Text('Select Node'),
               underline: const SizedBox.shrink(),
               items: [
@@ -208,9 +251,7 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
                 ),
                 ...knownItems,
               ],
-              onChanged: (val) {
-                setState(() => _selectedTargetName = val);
-              },
+              onChanged: (val) => setState(() => _selectedTargetId = val),
             ),
           ),
         ],
@@ -221,75 +262,97 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
   Widget _buildMessageBubble(WsnMessage msg) {
     final isMine = msg.isMine;
     final align = isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start;
+    final mainAxisAlign =
+        isMine ? MainAxisAlignment.end : MainAxisAlignment.start;
     final bgColor = isMine ? Colors.green.shade100 : Colors.blue.shade100;
-    const fgColor = Colors.black87;
+
+    final knownNodes = _nearby.knownNodes.value;
+    final targetDisplayName = msg.targetId != null
+        ? (knownNodes[msg.targetId] ?? msg.targetId!)
+        : null;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       child: Column(
         crossAxisAlignment: align,
         children: [
+          // Sender / timestamp row
           Row(
+            mainAxisAlignment: mainAxisAlign,
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (!isMine)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: Icon(Icons.chat_bubble_outline,
+                      size: 12, color: Colors.grey.shade500),
+                ),
               Text(
                 isMine ? 'Me' : msg.senderName,
                 style: const TextStyle(fontSize: 12, color: Colors.grey),
               ),
               const SizedBox(width: 4),
               Text(
-                "${msg.timestamp.hour.toString().padLeft(2, '0')}:${msg.timestamp.minute.toString().padLeft(2, '0')}",
+                '${msg.timestamp.hour.toString().padLeft(2, '0')}:'
+                '${msg.timestamp.minute.toString().padLeft(2, '0')}',
                 style: const TextStyle(fontSize: 10, color: Colors.black38),
               ),
             ],
           ),
           const SizedBox(height: 2),
-          Container(
-            padding: const EdgeInsets.all(12),
-            constraints: BoxConstraints(
-                maxWidth: MediaQuery.of(context).size.width * 0.75),
-            decoration: BoxDecoration(
-              color: bgColor,
-              borderRadius: BorderRadius.circular(16).copyWith(
-                bottomLeft: isMine ? const Radius.circular(16) : Radius.zero,
-                bottomRight: isMine ? Radius.zero : const Radius.circular(16),
+          // Bubble
+          Row(
+            mainAxisAlignment: mainAxisAlign,
+            children: [
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  constraints: BoxConstraints(
+                      maxWidth: MediaQuery.of(context).size.width * 0.75),
+                  decoration: BoxDecoration(
+                    color: bgColor,
+                    borderRadius: BorderRadius.circular(16).copyWith(
+                      bottomLeft:
+                          isMine ? const Radius.circular(16) : Radius.zero,
+                      bottomRight:
+                          isMine ? Radius.zero : const Radius.circular(16),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: align,
+                    children: [
+                      if (targetDisplayName != null) ...[
+                        Text(
+                          'To: $targetDisplayName',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black54,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                      ],
+                      // Message text
+                      Text(msg.data,
+                          style: const TextStyle(color: Colors.black87)),
+                      // Relay path (received multi-hop)
+                      if (!isMine && msg.visitedNodes.length > 1)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            'Path: ${msg.visitedNodes.map((id) => knownNodes[id] ?? id).join(' → ')}',
+                            style: const TextStyle(
+                                fontSize: 8, color: Colors.blueGrey),
+                          ),
+                        ),
+                      const SizedBox(height: 4),
+                      // Status chip — shown for own messages and all received/broadcast
+                      _buildStatusChip(msg.status),
+                    ],
+                  ),
+                ),
               ),
-            ),
-            child: Column(
-              crossAxisAlignment: align,
-              children: [
-                if (!isMine &&
-                    msg.targetId != null &&
-                    msg.targetId != _nearby.localNodeName.value)
-                  Text(
-                    'To: ${msg.targetId}',
-                    style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black54,
-                    ),
-                  ),
-                if (!isMine &&
-                    msg.targetId != null &&
-                    msg.targetId != _nearby.localNodeName.value)
-                  const SizedBox(height: 2),
-                Text(msg.data, style: TextStyle(color: fgColor)),
-                if (!isMine && msg.visitedNodes.length > 1)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4.0),
-                    child: Text(
-                      'Path: ${msg.visitedNodes.map((id) => _nearby.knownNodes.value[id] ?? id).join(' → ')}',
-                      style: const TextStyle(fontSize: 8, color: Colors.blueGrey),
-                    ),
-                  ),
-                const SizedBox(height: 4),
-                if (isMine) _buildStatusChip(msg.status),
-                if (!isMine && msg.status == 'forwarded')
-                  _buildStatusChip(msg.status),
-                if (!isMine && msg.status == 'broadcast')
-                  _buildStatusChip(msg.status),
-              ],
-            ),
+            ],
           ),
         ],
       ),
@@ -297,7 +360,8 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
   }
 
   Widget _buildStatusChip(String status) {
-    Color color;
+    // FIX: 'received' case was missing → showed grey instead of teal
+    final Color color;
     switch (status) {
       case 'pending':
         color = Colors.orange;
@@ -307,6 +371,9 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
         break;
       case 'failed':
         color = Colors.red;
+        break;
+      case 'received':
+        color = Colors.teal; // ← was missing before
         break;
       case 'forwarded':
         color = Colors.purple;
@@ -342,14 +409,16 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_selectedTargetName == null)
+          if (_selectedTargetId == null)
             const Padding(
-              padding: EdgeInsets.only(bottom: 8.0, left: 4.0),
-              child: Text('Sending as Broadcast Message',
-                  style: TextStyle(
-                      fontSize: 10,
-                      color: Colors.black54,
-                      fontStyle: FontStyle.italic)),
+              padding: EdgeInsets.only(bottom: 8, left: 4),
+              child: Text(
+                'Sending as Broadcast Message',
+                style: TextStyle(
+                    fontSize: 10,
+                    color: Colors.black54,
+                    fontStyle: FontStyle.italic),
+              ),
             ),
           Row(
             children: [
@@ -357,6 +426,9 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
                 child: TextField(
                   controller: _msgController,
                   enabled: !disabled,
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) =>
+                      disabled || !_isComposing ? null : _sendMessage(),
                   decoration: InputDecoration(
                     hintText: disabled
                         ? 'Connect to send messages'
@@ -386,5 +458,3 @@ class _WsnChatScreenState extends State<WsnChatScreen> {
     );
   }
 }
-
-

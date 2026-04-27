@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../models/node_device.dart';
 import '../services/wsn_nearby_service.dart';
@@ -125,15 +125,19 @@ class _WsnNodesScreenState extends State<WsnNodesScreen> {
             ...nodes.map(_nodeTile),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const WsnChatScreen()),
-          );
-        },
-        icon: const Icon(Icons.chat),
-        label: const Text('Chat'),
+      floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.only(left: 8, bottom: 8),
+        child: FloatingActionButton.extended(
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const WsnChatScreen()),
+            );
+          },
+          icon: const Icon(Icons.chat),
+          label: const Text('Chat'),
+        ),
       ),
     );
   }

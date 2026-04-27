@@ -113,6 +113,65 @@ class WsnNotificationService {
     }
   }
 
+  /// Show a notification when this device receives a DIRECT message intended for it.
+  static Future<void> showDirectMessageNotification({
+    required String senderId,
+    required String senderName,
+    required String messageId,
+  }) async {
+    if (!_isInitialized) {
+      debugPrint('[WSN] Notification service not initialized');
+      return;
+    }
+
+    try {
+      final safeSenderName =
+          senderName.trim().isEmpty ? 'Unknown Node' : senderName.trim();
+      final safeMessageId =
+          messageId.trim().isEmpty ? 'msg_unknown' : messageId.trim();
+
+      const title = 'New Private Message';
+      final body = 'Message from $safeSenderName';
+
+      const AndroidNotificationDetails androidDetails =
+          AndroidNotificationDetails(
+        'wsn_direct_channel',
+        'WSN Direct Message Notifications',
+        channelDescription: 'Notifications for direct messages received',
+        importance: Importance.high,
+        priority: Priority.high,
+        showProgress: false,
+        autoCancel: true,
+      );
+
+      const DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+      );
+
+      const NotificationDetails notificationDetails = NotificationDetails(
+        android: androidDetails,
+        iOS: iosDetails,
+      );
+
+      final notificationId = safeMessageId.hashCode & 0x7FFFFFFF;
+
+      await _flutterLocalNotificationsPlugin.show(
+        notificationId,
+        title,
+        body,
+        notificationDetails,
+      );
+
+      debugPrint(
+        '[WSN] Direct message notification shown: id=$safeMessageId, sender=$safeSenderName',
+      );
+    } catch (e) {
+      debugPrint('[WSN] Error showing direct message notification: $e');
+    }
+  }
+
   /// Cancel a notification by message ID.
   static Future<void> cancelNotification(String messageId) async {
     if (!_isInitialized) return;

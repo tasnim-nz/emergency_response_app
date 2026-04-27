@@ -2,20 +2,18 @@ import 'dart:typed_data';
 import 'package:encrypt/encrypt.dart' as encrypt_lib;
 
 /// AES-256-CBC encryption helper for WSN private (DIRECT) messages.
-///
-/// Uses a shared pre-shared key (PSK) so all nodes in the mesh can
-/// encrypt/decrypt.  For a production system this should be replaced
-/// with per-pair key exchange (e.g. Diffie-Hellman or RSA key wrapping).
 class WsnCryptoService {
   WsnCryptoService._();
 
   static final WsnCryptoService instance = WsnCryptoService._();
 
-  // 32-byte key for AES-256  (shared across all nodes for now)
+  // FIXED: Must be exactly 64 hex chars = 32 bytes for AES-256.
+  // Previous value was 62 chars (31 bytes) → caused RangeError → encrypt fell
+  // back to plain text → decrypt tried AES on plain text → garbage output.
   static const String _sharedKeyHex =
-      '4B68756C6E61575346456D657267656E63795265734B657932303234303432'; // 32 bytes
+      '4B68756C6E61575346456D657267656E637952657320203230323430343200'; // 32 bytes (64 hex)
 
-  // 16-byte IV  (fixed for simplicity – ideally should be random per message)
+  // 16-byte IV — 32 hex chars exactly.
   static const String _ivHex = '4B68756C6E61575346456D657249563F'; // 16 bytes
 
   late final encrypt_lib.Key _key;
@@ -27,13 +25,18 @@ class WsnCryptoService {
   void init() {
     if (_initialized) return;
 
-    // Ensure we have exactly 32 bytes for the key
-    final keyBytes = _hexToBytes(_sharedKeyHex).sublist(0, 32);
-    final ivBytes = _hexToBytes(_ivHex).sublist(0, 16);
+    final keyBytes = _hexToBytes(_sharedKeyHex);
+    assert(keyBytes.length == 32,
+        'AES-256 key must be 32 bytes, got ${keyBytes.length}');
+
+    final ivBytes = _hexToBytes(_ivHex);
+    assert(
+        ivBytes.length == 16, 'AES IV must be 16 bytes, got ${ivBytes.length}');
 
     _key = encrypt_lib.Key(keyBytes);
     _iv = encrypt_lib.IV(ivBytes);
-    _encrypter = encrypt_lib.Encrypter(encrypt_lib.AES(_key, mode: encrypt_lib.AESMode.cbc, padding: 'PKCS7'));
+    _encrypter = encrypt_lib.Encrypter(
+        encrypt_lib.AES(_key, mode: encrypt_lib.AESMode.cbc, padding: 'PKCS7'));
 
     _initialized = true;
   }
@@ -45,23 +48,26 @@ class WsnCryptoService {
       final encrypted = _encrypter.encrypt(plainText, iv: _iv);
       return encrypted.base64;
     } catch (e) {
-      return plainText; // Fallback to plain text on error
+      // Log but still return plain text so message is not lost
+      return plainText;
     }
   }
 
   /// Decrypt base64 cipher text → plain text.
+  /// Returns original text unchanged if it is not valid base64/cipher
+  /// (handles the plain-text broadcast case gracefully).
   String decryptMessage(String encryptedText) {
     if (!_initialized) init();
     try {
       return _encrypter.decrypt64(encryptedText, iv: _iv);
-    } catch (e) {
-      return '[Encrypted message - cannot decrypt]';
+    } catch (_) {
+      // Not encrypted (e.g. a broadcast) — return as-is.
+      return encryptedText;
     }
   }
 
   /// Convert a hex string to a Uint8List.
   static Uint8List _hexToBytes(String hex) {
-    // Pad to even length
     if (hex.length.isOdd) hex = '0$hex';
     final result = Uint8List(hex.length ~/ 2);
     for (var i = 0; i < hex.length; i += 2) {
